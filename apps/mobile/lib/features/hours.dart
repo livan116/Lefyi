@@ -45,7 +45,7 @@ class _HoursDialogState extends ConsumerState<HoursDialog> {
       setState(() {
         busy = false;
         error = e.response?.statusCode == 409
-            ? 'Hours changed elsewhere. Close and refresh before editing again.'
+            ? 'Hours changed or seats are held. Cancel to refresh and check active holds.'
             : 'Save unconfirmed. Check your connection and refresh to verify.';
       });
     }

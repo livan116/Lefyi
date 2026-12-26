@@ -1,0 +1,279 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
+
+import 'workspace.dart';
+
+String dateLabel(DateTime day) => day.toIso8601String().substring(0, 10);
+Map<String, String> serviceWindow(DateTime day, String start, String end) {
+  final midnight = DateTime.utc(day.year, day.month, day.day);
+  final next = end.compareTo(start) < 0
+      ? midnight.add(const Duration(days: 1))
+      : midnight;
+  return {
+    'start': '${dateLabel(day)}T$start',
+    'end': '${dateLabel(next)}T$end',
+  };
+}
+
+class SeatsPage extends ConsumerStatefulWidget {
+  const SeatsPage(this.branch, {super.key});
+  final Branch branch;
+  @override
+  ConsumerState<SeatsPage> createState() => _SeatsPageState();
+}
+
+class _SeatsPageState extends ConsumerState<SeatsPage> {
+  final label = TextEditingController();
+  final form = GlobalKey<FormState>();
+  final pending = <String, String>{};
+  late final first = DateTime.now().toUtc().add(
+    const Duration(hours: 5, minutes: 30),
+  );
+  late DateTime date = first.add(const Duration(days: 1));
+  late String start = widget.branch.opens!, end = widget.branch.closes!;
+  Branch get branch => widget.branch;
+  Map<String, String> get span => serviceWindow(date, start, end);
+  List<Seat>? seats;
+  bool busy = false;
+  String? error, notice;
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() => refresh());
+  }
+
+  @override
+  void dispose() {
+    label.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh({Seat? hold, bool add = false}) async {
+    if (!mounted || busy) return;
+    final api = ref.read(apiProvider);
+    setState(() {
+      busy = true;
+      error = null;
+      notice = null;
+      seats = null;
+    });
+    try {
+      if (add) {
+        await api.addSeat(branch.id, label.text.trim());
+        if (!mounted) return;
+        label.clear();
+        notice = 'Seat added.';
+      }
+      if (hold != null) {
+        final key = '${hold.id}:${span['start']}:${span['end']}';
+        try {
+          final until = await api.hold(
+            branch.id,
+            hold.id,
+            span,
+            pending.putIfAbsent(key, () => const Uuid().v4()),
+          );
+          pending.remove(key);
+          final local = until?.toUtc().add(
+            const Duration(hours: 5, minutes: 30),
+          );
+          notice = local == null
+              ? 'Hold expired. Check availability.'
+              : '${hold.label} held until ${local.toIso8601String().substring(0, 16).replaceFirst('T', ' ')} IST. No booking confirmed.';
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 409) rethrow;
+          pending.remove(key);
+          error = 'Seat unavailable. Choose another available seat.';
+        }
+      }
+      if (mounted) seats = await api.seats(branch.id, span);
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final code = e.response?.statusCode;
+      if ([401, 403, 404].contains(code)) {
+        ref.read(sessionProvider.notifier).open();
+        Navigator.pop(context);
+        return;
+      }
+      error = switch (code) {
+        409 => 'Seat label already exists. Use a unique label.',
+        422 => 'Choose a future interval within the daily hours. Refresh branch hours if they changed.',
+        400 => 'Check the label and times.',
+        429 => 'Too many requests. Wait a minute before retrying.',
+        _ => 'Could not verify availability. Refresh before retrying.',
+      };
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> pickDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: first,
+      lastDate: first.add(const Duration(days: 364)),
+    );
+    if (!mounted || selected == null) return;
+    date = selected;
+    await refresh();
+  }
+
+  Future<void> time(bool opening) async {
+    final value = (opening ? start : end).split(':');
+    final result = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: int.parse(value.first),
+        minute: int.parse(value.last),
+      ),
+    );
+    if (!mounted || result == null) return;
+    final chosen =
+        '${result.hour.toString().padLeft(2, '0')}:${result.minute.toString().padLeft(2, '0')}';
+    if (opening) {
+      start = chosen;
+    } else {
+      end = chosen;
+    }
+    await refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = seats;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Seats')),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(
+                  branch.name,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                Text('Daily hours · ${branch.schedule} IST'),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: busy ? null : pickDate,
+                      child: Text(dateLabel(date)),
+                    ),
+                    OutlinedButton(
+                      onPressed: busy ? null : () => time(true),
+                      child: Text('From $start'),
+                    ),
+                    OutlinedButton(
+                      onPressed: busy ? null : () => time(false),
+                      child: Text(
+                        'To $end${start.compareTo(end) > 0 ? " next day" : ""}',
+                      ),
+                    ),
+                  ],
+                ),
+                if (branch.role == 'owner') ...[
+                  const SizedBox(height: 16),
+                  Form(
+                    key: form,
+                    child: TextFormField(
+                      controller: label,
+                      enabled: !busy,
+                      decoration: const InputDecoration(
+                        labelText: 'New seat label',
+                        hintText: 'A-01',
+                        errorMaxLines: 2,
+                      ),
+                      validator: (s) =>
+                          RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9-]{0,15}$')
+                              .hasMatch(s?.trim() ?? '')
+                          ? null
+                          : 'Use 1–16 letters, numbers or hyphens. Start with a letter or number.',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () {
+                            if (form.currentState!.validate()) {
+                              refresh(add: true);
+                            }
+                          },
+                    child: const Text('Add seat'),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                if (notice != null)
+                  Semantics(liveRegion: true, child: Text(notice!)),
+                if (error != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                if (busy)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Checking seats',
+                  )
+                else
+                  TextButton(
+                    onPressed: () => refresh(),
+                    child: const Text('Refresh availability'),
+                  ),
+                if (list != null) ...[
+                  if (list.isEmpty)
+                    const Text('No seats configured.')
+                  else
+                    Text(
+                      '${list.where((s) => s.available).length} available of ${list.length} shown',
+                    ),
+                  if (list.length == 100)
+                    const Text('Showing the first 100 seats.'),
+                  for (final seat in list)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          children: [
+                            Text(
+                              seat.label,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (seat.available)
+                              FilledButton(
+                                onPressed: () => refresh(hold: seat),
+                                child: const Text('Hold for 10 min'),
+                              )
+                            else
+                              const Text('Unavailable'),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

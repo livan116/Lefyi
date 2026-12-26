@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Device, [switch]$Resume)
+param([Parameter(Mandatory)][string]$Device, [switch]$Resume, [switch]$WithSeats)
 $ErrorActionPreference = 'Stop'
 if ($Device -notmatch '^emulator-\d+$') { throw 'Use a local Android emulator.' }
 $adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
@@ -32,6 +32,15 @@ Select-LefyiControl '^Owner$'
 if ((Read-LefyiScreen).'content-desc' -contains 'Switch branch') { Select-LefyiControl 'Switch branch' }
 Select-LefyiControl 'Lakeside'
 Select-LefyiControl 'Access level .*owner' -Inspect
+if ($WithSeats) {
+  Select-LefyiControl '19:30 .*06:00 next day' -Inspect
+  Select-LefyiControl '^Seats$'
+  Select-LefyiControl 'DEMO-01' -Inspect
+  Select-LefyiControl 'Hold for 10 min'
+  Select-LefyiControl 'held until' -Inspect
+  Select-LefyiControl 'Unavailable' -Inspect
+  & $adb -s $Device shell input keyevent KEYCODE_BACK
+}
 Select-LefyiControl 'Sign out'
 Select-LefyiControl '^Owner$'
 Select-LefyiControl 'Lakeside' -Inspect

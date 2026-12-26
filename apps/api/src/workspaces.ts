@@ -25,6 +25,7 @@ export class Workspaces {
     this.db = new PrismaClient({
       adapter: new PrismaPg({
         connectionString,
+        options: "-c timezone=UTC",
         max: 5,
         connectionTimeoutMillis: 3000,
         statement_timeout: 4000,
@@ -50,6 +51,11 @@ export class Workspaces {
       >`SELECT role FROM branch_access WHERE principal=${principal} AND branch_id=${id}::uuid AND revoked_at IS NULL`;
       if (!grant) throw new NotFoundException();
       if (grant.role !== "owner") throw new ForbiddenException();
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}::uuid::text,0))`;
+      const [active] = await tx.$queryRaw<
+        unknown[]
+      >`SELECT id FROM reservation WHERE branch_id=${id}::uuid AND ends>now() AND (status IN ('reserved','blocked') OR (status='hold' AND expires_at>now())) LIMIT 1`;
+      if (active) throw new ConflictException();
       const [saved] = await tx.$queryRaw<
         Hours[]
       >`UPDATE branch SET opens=${hours.opens}::time, closes=${hours.closes}::time

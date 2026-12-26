@@ -37,7 +37,13 @@ Choose Owner and switch between Central and Lakeside. Sign out and sign back in 
 
 Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. Closing earlier than opening means the following day in the displayed branch time zone. Equal values are rejected. Saving updates the version and writes an audit event in the same transaction. Other users see the saved hours after refreshing. A stale edit requires refreshing before saving again. The local HTTP test sets Lakeside to the example hours and selects it for Owner.
 
-The local runner applies 002_hours.sql to both new and existing demos on startup. This adds an owner-only update policy and a trigger that records changes in hours_audit. It provides no read, update or delete grants on that table to the application. Changing daily hours currently has no reservation effects. Before bookings are enabled, guard schedule changes against existing allocations.
+The local runner applies 002_hours.sql and 003_capacity.sql to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Future active holds, blocks or reservations prevent hours changes.
+
+### Check seats
+
+Set hours on Central as Owner. Open **Seats**, add A-01 and A-02, then choose a future date and interval. Staff can check availability and place temporary holds in Central. Student access to this staff inventory is denied. The API accepts intervals within one daily opening window up to 366 days ahead. The local slice only supports Asia/Kolkata. The date picker uses the start date. An earlier end time means the following day. Availability shows at most 100 seats by label. Refresh to check again.
+
+Holds last ten minutes and expire by server time. The local HTTP test creates DEMO-01 at Lakeside and holds a future overnight interval when available. After the test, use the Windows Android smoke script with -WithSeats against a fresh demo to hold tomorrow's interval. Wait for expiry before repeating. No payment, admission or confirmed booking is created.
 
 ### Data flow
 

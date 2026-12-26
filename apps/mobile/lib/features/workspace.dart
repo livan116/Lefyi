@@ -32,6 +32,15 @@ class Directory {
   Branch? get current => branches.where((b) => b.id == selected).firstOrNull;
 }
 
+class Seat {
+  Seat(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      label = data['label'] as String,
+      available = data['available'] as bool;
+  final String id, label;
+  final bool available;
+}
+
 class WorkspaceApi {
   WorkspaceApi(String base)
     : _dio = Dio(
@@ -77,6 +86,48 @@ class WorkspaceApi {
       cancelToken: _cancel,
       data: {'version': branch.version, 'opens': opens, 'closes': closes},
     );
+  }
+
+  Future<void> addSeat(String branch, String label) async {
+    await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/seats',
+      data: {'label': label},
+      options: _options,
+      cancelToken: _cancel,
+    );
+  }
+
+  Future<List<Seat>> seats(String branch, Map<String, String> span) async {
+    final response = await _dio.get<List<dynamic>>(
+      'me/branches/$branch/seats',
+      queryParameters: span,
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return response.data!
+        .cast<Map<String, dynamic>>()
+        .map(Seat.new)
+        .toList(growable: false);
+  }
+
+  Future<DateTime?> hold(
+    String branch,
+    String seat,
+    Map<String, String> span,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/seats/$seat/holds',
+      data: span,
+      options: options,
+      cancelToken: _cancel,
+    );
+    final result = response.data!;
+    return result['status'] == 'hold'
+        ? DateTime.parse(result['expiresAt'] as String)
+        : null;
   }
 
   void clear() {

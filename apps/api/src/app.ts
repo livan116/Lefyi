@@ -2,6 +2,8 @@ import "reflect-metadata";
 import {
   Controller,
   Body,
+  BadRequestException,
+  Query,
   Res,
   Delete,
   Get,
@@ -21,6 +23,7 @@ import helmet from "helmet";
 import { randomUUID } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 import { Workspaces } from "./workspaces";
+import { Capacity } from "./capacity";
 import { parseHours } from "./hours";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
@@ -35,7 +38,49 @@ class DirectoryController {
   constructor(
     @Inject("identity") private auth: Identity,
     private store: Workspaces,
+    private capacity: Capacity,
   ) {}
+  @Post("branches/:id/seats")
+  async addSeat(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body() body: unknown,
+  ) {
+    return this.capacity.add(await this.auth.verify(bearer(header)), id, body);
+  }
+  @Get("branches/:id/seats")
+  async availability(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Query() query: unknown,
+  ) {
+    return this.capacity.list(
+      await this.auth.verify(bearer(header)),
+      id,
+      query,
+    );
+  }
+  @Post("branches/:id/seats/:seat/holds")
+  async hold(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Param("seat", new ParseUUIDPipe({ version: "4" })) seat: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const requestKey = await new ParseUUIDPipe({ version: "4" }).transform(
+      key,
+      { type: "custom" },
+    );
+    if (!requestKey) throw new BadRequestException();
+    return this.capacity.hold(
+      await this.auth.verify(bearer(header)),
+      id,
+      seat,
+      requestKey,
+      body,
+    );
+  }
   @Get("branches")
   async list(@Headers("authorization") header: string) {
     return this.store.directory(await this.auth.verify(bearer(header)));
@@ -86,6 +131,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
     providers: [
       { provide: "identity", useValue: identity },
       { provide: Workspaces, useValue: store },
+      { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
     ],
   })
@@ -111,7 +157,8 @@ export async function createApp(store: Workspaces, identity: Identity) {
         401: "sign_in_required",
         403: "access_denied",
         404: "not_found",
-        409: "stale_version",
+        409: "conflict",
+        422: "invalid_window",
         429: "rate_limited",
       };
       res.status(status).json({

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { local } from "./local";
@@ -86,6 +87,101 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await choose(staff, lake).expect(404);
+  await t.test(
+    "overnight holds serialize, retry, expire and allow adjacency",
+    async () => {
+      const base = path + "/" + branches[0].id + "/seats";
+      const add = (token: string, label: string) =>
+        http.post(base).set("Authorization", token).send({ label });
+      await add(staff, "A1").expect(403);
+      const { id } = (await add(owner, "A1").expect(201)).body;
+      await add(owner, "a1").expect(409);
+      await add(owner, "A2").expect(201);
+      const day = (offset: number) =>
+        new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+      const span = { start: day(3) + "T23:00", end: day(4) + "T02:00" };
+      const list = (token: string) =>
+        http.get(base).set("Authorization", token).query(span);
+      await list(student).expect(403);
+      await http
+        .get(path + "/" + other.id + "/seats")
+        .set("Authorization", owner)
+        .query(span)
+        .expect(404);
+      await http
+        .get(path + "/" + lake + "/seats")
+        .set("Authorization", staff)
+        .query(span)
+        .expect(404);
+      assert.equal((await list(staff).expect(200)).body.length, 2);
+      const hold = (actor: string, key: string, body = span) =>
+        http
+          .post(base + "/" + id + "/holds")
+          .set("Authorization", actor)
+          .set("Idempotency-Key", key)
+          .send(body);
+      const keys = [randomUUID(), randomUUID()];
+      await hold(student, randomUUID()).expect(403);
+      await hold(owner, "not-a-key").expect(400);
+      await hold(owner, randomUUID(), {
+        ...span,
+        start: "2027-02-29T23:00",
+      }).expect(400);
+      const users = [owner, staff];
+      const responses = await Promise.all(
+        users.map((u, i) => hold(u, keys[i])),
+      );
+      assert.deepEqual(responses.map((r) => r.status).sort(), [201, 409]);
+      const winner = responses.findIndex((r) => r.status === 201);
+      const stored = (
+        await admin.query(
+          "SELECT starts,ends,expires_at FROM reservation WHERE id=$1",
+          [responses[winner].body.id],
+        )
+      ).rows[0];
+      assert.equal(
+        responses[winner].body.expiresAt,
+        stored.expires_at.toISOString(),
+      );
+      assert.equal(stored.starts.toISOString(), day(3) + "T17:30:00.000Z");
+      assert.equal(stored.ends.toISOString(), day(3) + "T20:30:00.000Z");
+      const retry = () => hold(users[winner], keys[winner]).expect(201);
+      assert.deepEqual((await retry()).body, responses[winner].body);
+      await hold(users[winner], keys[winner], {
+        ...span,
+        end: day(4) + "T05:00",
+      }).expect(409);
+      await http
+        .put(path + "/" + branches[0].id + "/hours")
+        .set("Authorization", owner)
+        .send({ version: 2, opens: "08:00", closes: "12:00" })
+        .expect(409);
+      assert.deepEqual(
+        (await list(owner)).body.map(
+          (s: { available: boolean }) => s.available,
+        ),
+        [false, true],
+      );
+      await hold(owner, randomUUID(), {
+        start: day(4) + "T01:00",
+        end: day(4) + "T03:00",
+      }).expect(409);
+      await hold(owner, randomUUID(), {
+        start: span.end,
+        end: day(4) + "T05:00",
+      }).expect(201);
+      await hold(owner, randomUUID(), {
+        start: span.end,
+        end: day(4) + "T07:00",
+      }).expect(422);
+      await admin.query(
+        "UPDATE reservation SET expires_at=now()-interval '1 minute' WHERE id=$1",
+        [responses[winner].body.id],
+      );
+      assert.equal((await retry()).body.status, "expired");
+      await hold(staff, randomUUID()).expect(201);
+    },
+  );
   await choose(owner, "bad").expect(400);
   await choose(owner, lake).expect(200);
   assert.equal((await get(await signIn("owner"))).body.selected, lake);

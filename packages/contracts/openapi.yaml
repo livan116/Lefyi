@@ -58,8 +58,94 @@ paths:
               schema: {$ref: '#/components/schemas/Hours'}
         '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{id}/seats:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: addSeat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                label: {type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9-]{0,15}$'}
+      responses:
+        '201':
+          description: Owner created a physical seat
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Seat'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      operationId: listAvailableSeats
+      parameters:
+        - {name: start, in: query, required: true, schema: {$ref: '#/components/schemas/LocalMinute'}}
+        - {name: end, in: query, required: true, schema: {$ref: '#/components/schemas/LocalMinute'}}
+      responses:
+        '200':
+          description: First 100 seats by label with availability for the requested interval
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items:
+                  allOf:
+                    - {$ref: '#/components/schemas/Seat'}
+                    - type: object
+                      required: [available]
+                      properties:
+                        available: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{id}/seats/{seat}/holds:
+    post:
+      operationId: holdSeat
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: seat, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start, end]
+              additionalProperties: false
+              properties:
+                start: {$ref: '#/components/schemas/LocalMinute'}
+                end: {$ref: '#/components/schemas/LocalMinute'}
+      responses:
+        '201':
+          description: Ten-minute hold or original result on retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, expiresAt]
+                properties:
+                  id: {type: string, format: uuid}
+                  status: {type: string, enum: [hold, expired]}
+                  expiresAt: {type: string, format: date-time}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   schemas:
+    Seat:
+      type: object
+      required: [id, label]
+      properties:
+        id: {type: string, format: uuid}
+        label: {type: string}
+    LocalMinute:
+      type: string
+      description: Branch calendar date and time in Asia/Kolkata, start inclusive and end exclusive
+      example: '2027-01-01T19:00'
     Hours:
       description: Owner only. A closing time earlier than opening is the next day. Equal times are invalid.
       type: object
