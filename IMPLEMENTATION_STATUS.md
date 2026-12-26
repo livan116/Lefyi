@@ -1,0 +1,27 @@
+﻿# Lefyi implementation plan
+
+The [brief](Lefyi-Codex-Implementation-Brief.md) governs all requirements including the full §6 backlog and §13 journeys. Each slice starts with data constraints, then authorization and API, Flutter integration, regression tests and a demonstrated flow. Keep gates open until verified.
+
+- [x] M0 Foundation (local sandbox). Flutter mobile shell → sandbox session → scoped branch directory and persisted selection → clean setup, CI and mobile launch. Verify RLS, revocation, failure states, accessible adaptive layouts and builds.
+- [ ] M1 Mobile core (active). Onboarding and invitations → branch schedules → physical seats and interval holds → student admission and versioned plans → fixed/floating membership → attendance and dashboard. Require real concurrent and overnight booking tests and owner/staff/student journeys.
+- [ ] M2 Collections. Invoice snapshots → manual entries and receipts → verified sandbox inbox and reconciliation → reports. Reconcile ledger, retries, tenant tests and restore drill.
+- [ ] M3 Commercial. Public Next.js site, separate SaaS checkout, entitlements, admin and authenticated Flutter Web. Verify SEO, session security, payment states, renewals and wide layouts.
+- [ ] M4 Growth. CRM, trials, offers, freezes, releases, layout, operations, import and tickets. Verify consent, conflicts, expiry, branch analytics and cash close.
+- [ ] M5 Student. Self-service, messages, focus, referral, kiosk and offline. Verify parity, accessibility, opt-in, replay and reconnect.
+- [ ] M6 Insights. Reconciled BI, labelled scenarios, branded pages, optional permission-scoped read-only assistant.
+- [ ] M7 Marketplace. Verify local supply, inventory, moderation, disputes, legal review and pilot metrics before launch.
+
+## Evidence required
+
+Track §11 targets with device, dataset and load. Cold/warm Android ≤3 s, lists p95 ≤300 ms, critical transactions p95 ≤800 ms. Run synthetic 50 × 2 × 200 data, 50 users then 500. No performance or availability claims before measurement.
+
+Founder decisions remain open per §15 including provider accounts, branding, commercial terms, policy, region, domain, release and distribution. No production authorization.
+
+## M0 evidence · 26 December 2026
+
+- [x] Flutter 3.50.4, Riverpod, Dio, go_router, Material light/dark themes and debug-only role picker. Authenticated branch selection, refresh and sign-out. Directory is capped at 100 grants.
+- [x] NestJS and Prisma build. PostgreSQL 18 migration and fixtures verified with five passing tests including pooled connection isolation, concurrent directory reads, a revoked grant write, cross-tenant and cross-branch denial, preference persistence and logout. npm audit reported zero findings after pinning patched transitive versions.
+- [x] Flutter analysis clean. Eight tests passed including real Dart HTTP persistence, six widths (320 at 2× text) with offline/retry/empty/sign-out and primary action contrast. Initial HTTP run returned 503 during simultaneous SDK work. Repeat succeeded. Cause unconfirmed.
+- [x] Local baseline via `node scripts/baseline.mjs` from apps/api against the running demo. Windows loopback, two grants, one warmup then 30 sequential HTTP reads including JSON parsing. Median 6.9 ms and p95 17.1 ms. This does not measure pilot load, server-only latency or mobile startup.
+- [ ] Hosted CI, iOS simulator (requires macOS), authenticated web, managed provider sign-in, accessibility review with assistive technology, production readiness and §11 pilot measurements remain unverified. Sandbox only. No managed account has been connected.
+- [x] Built debug APK and verified on API 36.1 emulator. System UI stalled on cold boot. After recovery the resumed smoke test passed owner branch selection, logout, restored selection, staff restriction and sign-out. Cold startup performance remains open.

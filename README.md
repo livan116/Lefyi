@@ -1,0 +1,40 @@
+# Lefyi
+
+Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
+
+## Local development
+
+Use Node 22.20.0, npm 10, PostgreSQL 18 binaries, Flutter 3.50.4 with Dart 3.14.4, Java 17 and the Android SDK. On Windows the default PostgreSQL bin directory is C:/Program Files/PostgreSQL/18/bin. For other paths set PG_BIN to the absolute bin directory. On Unix place initdb and pg_ctl on PATH and use an unprivileged account.
+
+Run these PowerShell commands from the repository root in terminal one.
+
+```powershell
+Set-Location apps/api
+npm.cmd ci
+npm.cmd run build
+npm.cmd test
+$env:NODE_ENV='development'
+node dist/main.js
+```
+
+The server binds to loopback on 3100. It initializes a private PostgreSQL cluster on 55438 under ~/.lefyi-demo, applies 001_workspace.sql and seeds fixtures on first start. Test runs use a fresh temporary cluster on 55437. No existing PostgreSQL service or database is required. Keep the local key and cluster private. Use Ctrl+C to stop. If interrupted, use pg_ctl status and pg_ctl stop with -D pointing specifically to ~/.lefyi-demo/db before restarting. Keep demo data synthetic. Any local client can choose a demo role.
+
+In a second terminal with an Android emulator running, from the repository root:
+
+```powershell
+Set-Location apps/mobile
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test --dart-define=LEFYI_API=http://127.0.0.1:3100/api/v1/
+flutter run -d emulator-5580 --dart-define=LEFYI_DEMO=true --dart-define=LEFYI_API=http://10.0.2.2:3100/api/v1/
+```
+
+Use the device ID from flutter devices. For an iOS simulator use macOS, Xcode and the loopback API URL. The demo is debug-only. Managed login, physical devices over a network and authenticated browser sessions are not enabled. No live credentials are needed.
+
+### Check access
+
+Choose Owner and switch between Central and Lakeside. Sign out and sign back in to check the saved branch. Staff can use only Central at Banyan. Student can switch organizations between Banyan and Lotus. Refresh rechecks grants. Selections are preferences and never authorize access. Sessions are held in memory and expire after 15 minutes. Demo accounts share preferences by role.
+
+### Data flow
+
+Organization → branch → branch_access (principal, organization, branch, role). Preference references the complete grant key. PostgreSQL policies read a transaction-local principal under lefyi_app. The API checks grants again when selecting a branch. Directory responses are capped at 100 grants. Add cursor pagination before onboarding larger accounts. SQL migrations own the schema. The Prisma model maps preference writes. Never apply db push to this partial model.

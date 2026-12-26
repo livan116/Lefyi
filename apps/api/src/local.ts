@@ -1,0 +1,106 @@
+import {
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  existsSync,
+  writeFileSync,
+} from "node:fs";
+import { randomBytes } from "node:crypto";
+import { tmpdir, homedir } from "node:os";
+import { join } from "node:path";
+import { Workspaces } from "./workspaces";
+import { DemoIdentity } from "./identity";
+import { createApp } from "./app";
+import { Client } from "pg";
+import { execFileSync } from "node:child_process";
+import { rmSync } from "node:fs";
+
+export async function local() {
+  const auth = new DemoIdentity();
+  const bin =
+    process.env.PG_BIN ??
+    (process.platform === "win32" ? "C:/Program Files/PostgreSQL/18/bin" : "");
+  const test = process.env.NODE_ENV === "test";
+  const base = test
+    ? mkdtempSync(join(tmpdir(), "lefyi-"))
+    : join(homedir(), ".lefyi-demo");
+  mkdirSync(base, { recursive: true, mode: 0o700 });
+  const databaseDir = join(base, "db");
+  const credentials = join(base, "local.key");
+  if (!existsSync(credentials))
+    writeFileSync(credentials, randomBytes(32).toString("hex"), {
+      mode: 0o600,
+      flag: "wx",
+    });
+  const port = test ? 55437 : 55438;
+  const run = (name: string, args: string[]) =>
+    execFileSync(join(bin, name), args, {
+      windowsHide: true,
+      timeout: 65000,
+      stdio: "ignore",
+    });
+  if (!existsSync(join(databaseDir, "PG_VERSION")))
+    run("initdb", [
+      "-D",
+      databaseDir,
+      "--locale=C",
+      "--encoding=UTF8",
+      "-U",
+      "postgres",
+      "--auth=scram-sha-256",
+      "--pwfile=" + credentials,
+    ]);
+  const control = (...args: string[]) =>
+    run("pg_ctl", ["-D", databaseDir, "-w", ...args]);
+  control(
+    "-l",
+    join(base, "postgres.log"),
+    "-o",
+    "-h 127.0.0.1 -p " + port,
+    "start",
+  );
+  function stop() {
+    control("stop", "-m", "fast");
+    if (test) rmSync(base, { recursive: true });
+  }
+  const admin = new Client({
+    host: "127.0.0.1",
+    port,
+    user: "postgres",
+    database: "postgres",
+    password: readFileSync(credentials, "utf8"),
+  });
+  try {
+    await admin.connect();
+    if (
+      !(await admin.query("SELECT to_regclass('public.branch') AS installed"))
+        .rows[0].installed
+    ) {
+      await admin.query("BEGIN");
+      await admin.query(readFileSync("migrations/001_workspace.sql", "utf8"));
+      await admin.query(readFileSync("demo.sql", "utf8"));
+      await admin.query("COMMIT");
+    }
+    const password = randomBytes(32).toString("hex");
+    await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
+    const store = new Workspaces(
+      `postgresql://lefyi_app:${password}@127.0.0.1:${port}/postgres`,
+    );
+    const app = await createApp(store, auth);
+    return {
+      admin,
+      store,
+      app,
+      async close() {
+        await app.close();
+        await store.db.$disconnect();
+        await admin.end();
+        stop();
+      },
+    };
+  } catch (error) {
+    await admin.end();
+    stop();
+    throw error;
+  }
+}

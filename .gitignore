@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.local/
+*.log
+coverage/
+*.jks
+*.keystore
+*.p8
+*.pem
+*.key
+apps/api/generated/

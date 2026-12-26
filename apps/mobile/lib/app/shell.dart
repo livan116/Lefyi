@@ -1,0 +1,219 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/workspace.dart';
+
+ThemeData theme(bool dark) {
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xff0f766e),
+        brightness: dark ? Brightness.dark : Brightness.light,
+      ).copyWith(
+        primary: dark ? const Color(0xff83ddd1) : const Color(0xff0f766e),
+        onPrimary: dark ? const Color(0xff102a2b) : Colors.white,
+        surface: dark ? const Color(0xff163334) : Colors.white,
+        onSurface: dark ? const Color(0xffedf8f5) : const Color(0xff142b2a),
+        onSurfaceVariant: dark
+            ? const Color(0xffbfd4cf)
+            : const Color(0xff526764),
+        outlineVariant: dark
+            ? const Color(0xff456360)
+            : const Color(0xffd9e3e0),
+        error: dark ? const Color(0xffffb4ab) : const Color(0xffb42318),
+      );
+  return ThemeData(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: dark
+        ? const Color(0xff0b2021)
+        : const Color(0xfff5f7f6),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+  );
+}
+
+final routerProvider = Provider((ref) {
+  final router = GoRouter(
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => const Shell()),
+      GoRoute(path: '/branches', builder: (_, _) => const Shell(picking: true)),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
+
+class Lefyi extends ConsumerWidget {
+  const Lefyi({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
+    debugShowCheckedModeBanner: false,
+    title: 'Lefyi',
+    theme: theme(false),
+    darkTheme: theme(true),
+    routerConfig: ref.watch(routerProvider),
+  );
+}
+
+class Shell extends ConsumerWidget {
+  const Shell({super.key, this.picking = false});
+  final bool picking;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(sessionProvider);
+    final session = ref.read(sessionProvider.notifier);
+    final signedIn = ref.read(apiProvider).signedIn;
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final directory = state.asData?.value;
+    final branch = directory?.current;
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    Future<void> choose(Branch b) async {
+      await session.open(branch: b.id);
+      if (context.mounted) context.go('/');
+    }
+
+    final content = <Widget>[
+      if (state.isLoading)
+        const LinearProgressIndicator(semanticsLabel: 'Loading your workspace')
+      else ...[
+        if (state.hasError) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              state.error.toString(),
+              style: text.bodyLarge?.copyWith(color: colors.error),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (signedIn)
+            FilledButton(
+              onPressed: () => session.open(),
+              child: const Text('Retry'),
+            ),
+        ],
+        if (!signedIn) ...[
+          Text('Choose a demo role', style: text.headlineSmall),
+          const SizedBox(height: 8),
+          const Text('Explore branch access using local sample accounts.'),
+          const SizedBox(height: 24),
+          for (final role in ['Owner', 'Staff', 'Student'])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: FilledButton.tonal(
+                onPressed: () => session.open(actor: role.toLowerCase()),
+                child: Text(role),
+              ),
+            ),
+        ] else if (directory != null) ...[
+          if (branch != null && !picking) ...[
+            Text(
+              branch.organization,
+              style: text.titleMedium?.copyWith(color: colors.primary),
+            ),
+            const SizedBox(height: 8),
+            Text(branch.name, style: text.headlineMedium),
+            const SizedBox(height: 16),
+            Text('Access level · ${branch.role}'),
+            Text('Time zone · ${branch.zone}'),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: () => context.go('/branches'),
+              icon: const Icon(Icons.swap_horiz),
+              label: const Text('Switch branch'),
+            ),
+          ] else ...[
+            Text(
+              directory.branches.isEmpty
+                  ? 'No branch access'
+                  : 'Choose a branch',
+              style: text.headlineSmall,
+            ),
+            const SizedBox(height: 16),
+            if (directory.branches.isEmpty)
+              const Text('Ask the hall owner to check your access.'),
+            for (final b in directory.branches)
+              Card(
+                elevation: 0,
+                color: colors.surface,
+                shape: RoundedRectangleBorder(
+                  side: BorderSide(color: colors.outlineVariant),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: ListTile(
+                  onTap: () => choose(b),
+                  title: Text(b.name),
+                  subtitle: Text('${b.organization}\n${b.role}'),
+                  trailing: Icon(
+                    b.id == branch?.id
+                        ? Icons.check_circle_outline
+                        : Icons.chevron_right,
+                    semanticLabel: b.id == branch?.id
+                        ? 'Current branch'
+                        : 'Open',
+                  ),
+                ),
+              ),
+          ],
+          TextButton(
+            onPressed: () => session.open(),
+            child: const Text('Refresh access'),
+          ),
+        ],
+        if (signedIn)
+          TextButton(
+            onPressed: () async {
+              await session.logout();
+              if (context.mounted) context.go('/');
+            },
+            child: const Text('Sign out'),
+          ),
+      ],
+    ];
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.all(wide ? 40 : 24),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: const Color(0xff102a2b),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Lefyi',
+                        style: text.headlineLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Local demo',
+                        style: TextStyle(color: Color(0xfff2d092)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
+                ...content,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

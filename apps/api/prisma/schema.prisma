@@ -1,0 +1,13 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+}
+model Preference {
+  principal String @id
+  organizationId String @map("organization_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  updatedAt DateTime @map("updated_at") @db.Timestamptz @updatedAt
+  @@map("preference")
+}

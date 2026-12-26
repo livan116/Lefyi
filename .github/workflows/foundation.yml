@@ -1,0 +1,43 @@
+name: Foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.4
+      - name: API and isolated PostgreSQL
+        working-directory: apps/api
+        run: |
+          echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+          export PATH="$(pg_config --bindir):$PATH"
+          npm ci
+          npm audit --audit-level=high
+          npm run build
+          npx prettier --check src
+          npm test
+      - name: Flutter and HTTP integration
+        run: |
+          cd apps/api
+          NODE_ENV=development node dist/main.js &
+          server=$!
+          trap 'kill -TERM "$server"' EXIT
+          cd ../mobile
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          curl --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:3100/api/v1/me/branches
+          flutter test --dart-define=LEFYI_API=http://127.0.0.1:3100/api/v1/
+          flutter build apk --debug --dart-define=LEFYI_DEMO=true --dart-define=LEFYI_API=http://10.0.2.2:3100/api/v1/

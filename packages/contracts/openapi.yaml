@@ -1,0 +1,78 @@
+openapi: 3.1.0
+info: {title: Lefyi local workspace, version: 1.0.0}
+servers: [{url: /api/v1}]
+security: [{bearer: []}]
+paths:
+  /demo/{actor}:
+    post:
+      operationId: demoSignIn
+      security: []
+      parameters:
+        - {name: actor, in: path, required: true, schema: {type: string, enum: [owner, staff, student]}}
+      responses:
+        '201':
+          description: Local demo only, expires after 15 minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /demo:
+    delete:
+      operationId: demoSignOut
+      responses:
+        '200': {description: Session removed}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches:
+    get:
+      operationId: listBranches
+      responses:
+        '200': {$ref: '#/components/responses/Directory'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{id}:
+    put:
+      operationId: selectBranch
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {$ref: '#/components/responses/Directory'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: Invalid request, authentication required, denied, missing, throttled or unavailable
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, requestId]
+            properties:
+              code: {type: string}
+              requestId: {type: string, format: uuid}
+    Directory:
+      description: Up to 100 authorized branches with the most recent accessible selection
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [branches, selected]
+            properties:
+              selected: {type: [string, 'null'], format: uuid}
+              branches:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  required: [id, name, organizationId, organization, zone, role]
+                  properties:
+                    id: {type: string, format: uuid}
+                    organizationId: {type: string, format: uuid}
+                    organization: {type: string}
+                    name: {type: string}
+                    zone: {type: string}
+                    role: {type: string, enum: [owner, manager, staff, student]}

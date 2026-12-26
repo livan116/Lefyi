@@ -1,0 +1,94 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lefyi/app/shell.dart';
+import 'package:lefyi/features/workspace.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:dio/dio.dart';
+
+class TestApi extends WorkspaceApi {
+  TestApi() : super('http://localhost/');
+  bool active = false;
+  bool offline = false;
+  bool empty = false;
+  @override
+  bool get signedIn => active;
+  @override
+  Future<void> login(String actor) async {
+    active = true;
+  }
+
+  @override
+  Future<void> logout() async {
+    active = false;
+  }
+
+  @override
+  Future<Directory> load(String? id) async {
+    if (offline) throw DioException(requestOptions: RequestOptions());
+    return Directory({
+      'selected': id,
+      'branches': empty
+          ? []
+          : [
+              {
+                'name': 'Central',
+                'id': 'a',
+                'organization': 'Banyan',
+                'role': 'staff',
+                'zone': 'Asia/Kolkata',
+              },
+            ],
+    });
+  }
+}
+
+void main() {
+  for (final width in [320, 390, 768, 1024, 1280, 1440]) {
+    testWidgets('branch flow at $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width.toDouble(), 850);
+      addTearDown(tester.view.reset);
+      if (width == 320) {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      final api = TestApi();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWithValue(api)],
+          child: const Lefyi(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        await tester.scrollUntilVisible(find.text(label), 140);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Staff');
+      await tap('Central');
+      expect(find.text('Access level · staff'), findsOneWidget);
+      await tap('Switch branch');
+      api.offline = true;
+      await tap('Refresh access');
+      expect(find.textContaining('Cannot reach'), findsOneWidget);
+      api.offline = false;
+      api.empty = true;
+      await tap('Retry');
+      expect(find.text('No branch access'), findsOneWidget);
+      await tap('Sign out');
+      expect(find.text('Choose a demo role'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  test('primary action contrast', () {
+    for (final dark in [false, true]) {
+      final scheme = theme(dark).colorScheme;
+      final a = scheme.primary.computeLuminance() + .05;
+      final b = scheme.onPrimary.computeLuminance() + .05;
+      expect(a > b ? a / b : b / a, greaterThanOrEqualTo(4.5));
+    }
+  });
+}

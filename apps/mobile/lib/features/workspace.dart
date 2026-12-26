@@ -1,0 +1,142 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class Branch {
+  Branch(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      name = data['name'] as String,
+      organization = data['organization'] as String,
+      role = data['role'] as String,
+      zone = data['zone'] as String;
+  final String id, name, organization, role, zone;
+}
+
+class Directory {
+  Directory(Map<String, dynamic> data)
+    : branches = (data['branches'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(Branch.new)
+          .toList(growable: false),
+      selected = data['selected'] as String?;
+  final List<Branch> branches;
+  final String? selected;
+  Branch? get current => branches.where((b) => b.id == selected).firstOrNull;
+}
+
+class WorkspaceApi {
+  WorkspaceApi(String base)
+    : _dio = Dio(
+        BaseOptions(
+          baseUrl: base,
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 8),
+          followRedirects: false,
+        ),
+      );
+  final Dio _dio;
+  CancelToken _cancel = CancelToken();
+  String? _token;
+  bool get signedIn => _token != null;
+  Options get _options => Options(headers: {'Authorization': 'Bearer $_token'});
+  Future<void> login(String actor) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      'demo/$actor',
+      cancelToken: _cancel,
+    );
+    _token = response.data!['token'] as String;
+  }
+
+  Future<Directory> load(String? id) async {
+    final response = id == null
+        ? await _dio.get<Map<String, dynamic>>(
+            'me/branches',
+            options: _options,
+            cancelToken: _cancel,
+          )
+        : await _dio.put<Map<String, dynamic>>(
+            'me/branches/$id',
+            options: _options,
+            cancelToken: _cancel,
+          );
+    return Directory(response.data!);
+  }
+
+  void clear() {
+    _cancel.cancel();
+    _cancel = CancelToken();
+    _token = null;
+  }
+
+  Future<void> logout() async {
+    final options = _options;
+    clear();
+    try {
+      await _dio.delete<void>('demo', options: options);
+    } on DioException {
+      /* Local credentials are gone. Server sessions expire after 15 minutes. */
+    }
+  }
+
+  void dispose() {
+    clear();
+    _dio.close(force: true);
+  }
+}
+
+const endpoint = String.fromEnvironment('LEFYI_API');
+bool get demoEnabled {
+  final uri = Uri.tryParse(endpoint);
+  return kDebugMode &&
+      const bool.fromEnvironment('LEFYI_DEMO') &&
+      uri != null &&
+      ['127.0.0.1', 'localhost', '10.0.2.2'].contains(uri.host) &&
+      ['http', 'https'].contains(uri.scheme) &&
+      uri.path == '/api/v1/' &&
+      uri.userInfo.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment;
+}
+
+final apiProvider = Provider((ref) {
+  final api = WorkspaceApi(endpoint);
+  ref.onDispose(api.dispose);
+  return api;
+});
+
+final sessionProvider = NotifierProvider<Session, AsyncValue<Directory?>>(
+  Session.new,
+);
+
+class Session extends Notifier<AsyncValue<Directory?>> {
+  @override
+  AsyncValue<Directory?> build() => const AsyncData(null);
+
+  Future<void> open({String? actor, String? branch}) async {
+    if (state.isLoading) return;
+    final api = ref.read(apiProvider);
+    state = const AsyncLoading();
+    try {
+      if (actor != null) await api.login(actor);
+      state = AsyncData(await api.load(branch));
+    } on DioException catch (e, s) {
+      final status = e.response?.statusCode;
+      if (status == 401) api.clear();
+      state = AsyncError(switch (status) {
+        401 => 'Your session expired. Sign in again.',
+        404 => 'This branch is no longer available. Refresh your access.',
+        429 => 'Too many attempts. Try again in a minute.',
+        null => 'Cannot reach Lefyi. Check your connection and try again.',
+        _ => 'Could not load your branches. Please retry.',
+      }, s);
+    } catch (_, s) {
+      state = AsyncError('Unexpected response. Please retry.', s);
+    }
+  }
+
+  Future<void> logout() async {
+    state = const AsyncLoading();
+    await ref.read(apiProvider).logout();
+    state = const AsyncData(null);
+  }
+}
