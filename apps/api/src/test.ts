@@ -46,6 +46,45 @@ test("isolated directory and persistent preference", async (t) => {
     (b: { organization: string }) => b.organization === "Lotus Reading Room",
   );
   await choose(owner, other.id).expect(404);
+  await t.test(
+    "only owners may set hours, with atomic audit and lost-update protection",
+    async () => {
+      const id = branches[0].id;
+      const input = { opens: "20:00", closes: "06:00", version: 1 };
+      const save = (token: string, target = id, data = input) =>
+        http
+          .put(path + "/" + target + "/hours")
+          .set("Authorization", token)
+          .send(data);
+      await save(staff).expect(403);
+      await save(student).expect(403);
+      await save(owner, other.id).expect(404);
+      await save(owner, id, { ...input, opens: "24:00" }).expect(400);
+      await save(owner, id, { ...input, opens: input.closes }).expect(400);
+      const replies = await Promise.all([save(owner), save(owner)]);
+      assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
+      const audit = await admin.query(
+        "SELECT actor,request_id,version FROM hours_audit",
+      );
+      assert.deepEqual(audit.rows, [
+        {
+          actor: "demo:owner",
+          request_id: replies.find((r) => r.status === 200)!.headers[
+            "x-request-id"
+          ],
+          version: 2,
+        },
+      ]);
+      const first = (await get(staff)).body.branches[0];
+      assert.equal(first.opens, "20:00");
+      assert.equal(first.closes, "06:00");
+      assert.equal(first.version, 2);
+      await assert.rejects(
+        store.db.$executeRaw`DELETE FROM hours_audit`,
+        /permission denied|42501/i,
+      );
+    },
+  );
   await choose(staff, lake).expect(404);
   await choose(owner, "bad").expect(400);
   await choose(owner, lake).expect(200);

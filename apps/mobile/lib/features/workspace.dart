@@ -8,7 +8,15 @@ class Branch {
       name = data['name'] as String,
       organization = data['organization'] as String,
       role = data['role'] as String,
+      opens = data['opens'] as String?,
+      closes = data['closes'] as String?,
+      version = data['version'] as int,
       zone = data['zone'] as String;
+  final int version;
+  final String? opens, closes;
+  String get schedule => opens == null || closes == null
+      ? 'Hours not set'
+      : '$opens – $closes${opens!.compareTo(closes!) > 0 ? " next day" : ""}';
   final String id, name, organization, role, zone;
 }
 
@@ -60,6 +68,15 @@ class WorkspaceApi {
             cancelToken: _cancel,
           );
     return Directory(response.data!);
+  }
+
+  Future<void> saveHours(Branch branch, String opens, String closes) async {
+    await _dio.put<Map<String, dynamic>>(
+      'me/branches/${branch.id}/hours',
+      options: _options,
+      cancelToken: _cancel,
+      data: {'version': branch.version, 'opens': opens, 'closes': closes},
+    );
   }
 
   void clear() {

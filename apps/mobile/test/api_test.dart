@@ -12,9 +12,12 @@ void main() {
       expect(first.branches.length, 2);
       final id = first.branches.last.id;
       expect((await api.load(id)).selected, id);
+      await api.saveHours(first.branches.last, '19:30', '06:00');
       await api.logout();
       await api.login('owner');
-      expect((await api.load(null)).selected, id);
+      final restored = await api.load(null);
+      expect(restored.selected, id);
+      expect(restored.current!.schedule, '19:30 – 06:00 next day');
       await api.logout();
       await api.login('staff');
       expect((await api.load(null)).branches.length, 1);

@@ -25,3 +25,8 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] Local baseline via `node scripts/baseline.mjs` from apps/api against the running demo. Windows loopback, two grants, one warmup then 30 sequential HTTP reads including JSON parsing. Median 6.9 ms and p95 17.1 ms. This does not measure pilot load, server-only latency or mobile startup.
 - [ ] Hosted CI, iOS simulator (requires macOS), authenticated web, managed provider sign-in, accessibility review with assistive technology, production readiness and §11 pilot measurements remain unverified. Sandbox only. No managed account has been connected.
 - [x] Built debug APK and verified on API 36.1 emulator. System UI stalled on cold boot. After recovery the resumed smoke test passed owner branch selection, logout, restored selection, staff restriction and sign-out. Cold startup performance remains open.
+
+## M1 evidence · 26 December 2026
+
+- [x] Owner daily hours on existing branches, overnight display, validation, optimistic concurrency and database-triggered audit. Six backend and nine Flutter tests passed, including one successful write and one 409 from racing edits, staff/student denials, invalid times, tenant isolation, audit immutability for the app role, form validation and Dart-to-PostgreSQL persistence. Flutter analysis clean.
+- [ ] Branch creation, invitations, holidays, variable schedules, seat allocation, admissions, memberships, attendance and dashboard remain open. The overnight display test does not verify booking collisions.

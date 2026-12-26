@@ -40,7 +40,35 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Directory'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{id}/hours:
+    put:
+      operationId: updateDailyHours
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Hours'}
+      responses:
+        '200':
+          description: Saved daily hours in branch local time
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hours'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
 components:
+  schemas:
+    Hours:
+      description: Owner only. A closing time earlier than opening is the next day. Equal times are invalid.
+      type: object
+      additionalProperties: false
+      required: [opens, closes, version]
+      properties:
+        version: {type: integer, minimum: 1, maximum: 2147483647}
+        opens: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+        closes: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
   securitySchemes:
     bearer: {type: http, scheme: bearer}
   responses:
@@ -68,8 +96,11 @@ components:
                 maxItems: 100
                 items:
                   type: object
-                  required: [id, name, organizationId, organization, zone, role]
+                  required: [id, name, organizationId, organization, zone, role, version, opens, closes]
                   properties:
+                    opens: {type: [string, 'null']}
+                    closes: {type: [string, 'null']}
+                    version: {type: integer, minimum: 1}
                     id: {type: string, format: uuid}
                     organizationId: {type: string, format: uuid}
                     organization: {type: string}

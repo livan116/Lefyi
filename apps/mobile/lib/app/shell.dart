@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/workspace.dart';
+import '../features/hours.dart';
 
 ThemeData theme(bool dark) {
   final scheme =
@@ -120,6 +122,21 @@ class Shell extends ConsumerWidget {
             const SizedBox(height: 16),
             Text('Access level · ${branch.role}'),
             Text('Time zone · ${branch.zone}'),
+            const SizedBox(height: 16),
+            Text(branch.schedule, style: text.titleMedium),
+            if (branch.role == 'owner')
+              TextButton.icon(
+                icon: const Icon(Icons.schedule),
+                label: const Text('Set daily hours'),
+                onPressed: () async {
+                  final refresh = await showDialog<bool>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (_) => HoursDialog(branch),
+                  );
+                  if (refresh == true && context.mounted) await session.open();
+                },
+              ),
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: () => context.go('/branches'),
@@ -174,42 +191,47 @@ class Shell extends ConsumerWidget {
           ),
       ],
     ];
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              shrinkWrap: true,
-              padding: EdgeInsets.all(wide ? 40 : 24),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: const Color(0xff102a2b),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Lefyi',
-                        style: text.headlineLarge?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: colors.brightness == Brightness.light
+          ? SystemUiOverlayStyle.dark
+          : SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.all(wide ? 40 : 24),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: const Color(0xff102a2b),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Lefyi',
+                          style: text.headlineLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Local demo',
-                        style: TextStyle(color: Color(0xfff2d092)),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Local demo',
+                          style: TextStyle(color: Color(0xfff2d092)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 32),
-                ...content,
-              ],
+                  const SizedBox(height: 32),
+                  ...content,
+                ],
+              ),
             ),
           ),
         ),

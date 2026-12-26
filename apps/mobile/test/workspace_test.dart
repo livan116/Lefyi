@@ -10,10 +10,19 @@ class TestApi extends WorkspaceApi {
   bool active = false;
   bool offline = false;
   bool empty = false;
+  String role = 'staff';
+  String? selected, opens, closes;
+  @override
+  Future<void> saveHours(Branch branch, String start, String end) async {
+    opens = start;
+    closes = end;
+  }
+
   @override
   bool get signedIn => active;
   @override
   Future<void> login(String actor) async {
+    role = actor;
     active = true;
   }
 
@@ -26,7 +35,7 @@ class TestApi extends WorkspaceApi {
   Future<Directory> load(String? id) async {
     if (offline) throw DioException(requestOptions: RequestOptions());
     return Directory({
-      'selected': id,
+      'selected': selected = id ?? selected,
       'branches': empty
           ? []
           : [
@@ -34,8 +43,11 @@ class TestApi extends WorkspaceApi {
                 'name': 'Central',
                 'id': 'a',
                 'organization': 'Banyan',
-                'role': 'staff',
+                'role': role,
+                'opens': opens,
+                'closes': closes,
                 'zone': 'Asia/Kolkata',
+                'version': 1,
               },
             ],
     });
@@ -43,6 +55,33 @@ class TestApi extends WorkspaceApi {
 }
 
 void main() {
+  testWidgets('owner validates overnight hours and sees saved schedule', (
+    tester,
+  ) async {
+    final api = TestApi()..selected = 'a';
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: const Lefyi(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> press(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await press('Owner');
+    await press('Set daily hours');
+    await press('Save');
+    expect(find.textContaining('Use 24-hour'), findsNWidgets(2));
+    await tester.enterText(find.byType(TextFormField).first, '20:00');
+    await tester.enterText(find.byType(TextFormField).last, '05:00');
+    await tester.pumpAndSettle();
+    expect(find.text('Closes the following day.'), findsOneWidget);
+    await press('Save');
+    expect(find.text('20:00 – 05:00 next day'), findsOneWidget);
+  });
   for (final width in [320, 390, 768, 1024, 1280, 1440]) {
     testWidgets('branch flow at $width', (tester) async {
       tester.view.devicePixelRatio = 1;

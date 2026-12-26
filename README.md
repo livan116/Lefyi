@@ -35,6 +35,10 @@ Use the device ID from flutter devices. For an iOS simulator use macOS, Xcode an
 
 Choose Owner and switch between Central and Lakeside. Sign out and sign back in to check the saved branch. Staff can use only Central at Banyan. Student can switch organizations between Banyan and Lotus. Refresh rechecks grants. Selections are preferences and never authorize access. Sessions are held in memory and expire after 15 minutes. Demo accounts share preferences by role.
 
+Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. Closing earlier than opening means the following day in the displayed branch time zone. Equal values are rejected. Saving updates the version and writes an audit event in the same transaction. Other users see the saved hours after refreshing. A stale edit requires refreshing before saving again. The local HTTP test sets Lakeside to the example hours and selects it for Owner.
+
+The local runner applies 002_hours.sql to both new and existing demos on startup. This adds an owner-only update policy and a trigger that records changes in hours_audit. It provides no read, update or delete grants on that table to the application. Changing daily hours currently has no reservation effects. Before bookings are enabled, guard schedule changes against existing allocations.
+
 ### Data flow
 
 Organization → branch → branch_access (principal, organization, branch, role). Preference references the complete grant key. PostgreSQL policies read a transaction-local principal under lefyi_app. The API checks grants again when selecting a branch. Directory responses are capped at 100 grants. Add cursor pagination before onboarding larger accounts. SQL migrations own the schema. The Prisma model maps preference writes. Never apply db push to this partial model.

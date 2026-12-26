@@ -1,6 +1,8 @@
 import "reflect-metadata";
 import {
   Controller,
+  Body,
+  Res,
   Delete,
   Get,
   Put,
@@ -19,6 +21,8 @@ import helmet from "helmet";
 import { randomUUID } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 import { Workspaces } from "./workspaces";
+import { parseHours } from "./hours";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
 
 function bearer(header?: string) {
@@ -35,6 +39,20 @@ class DirectoryController {
   @Get("branches")
   async list(@Headers("authorization") header: string) {
     return this.store.directory(await this.auth.verify(bearer(header)));
+  }
+  @Put("branches/:id/hours")
+  async updateHours(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.store.updateHours(
+      await this.auth.verify(bearer(header)),
+      id,
+      parseHours(body),
+      response.get("X-Request-Id")!,
+    );
   }
   @Put("branches/:id")
   async select(
@@ -72,7 +90,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
     ],
   })
   class ApiModule {}
-  const app = await NestFactory.create(ApiModule, {
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule, {
     logger: false,
     abortOnError: false,
     bodyParser: false,
@@ -83,6 +101,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
     res.set("Cache-Control", "no-store").set("X-Request-Id", randomUUID());
     next();
   });
+  app.useBodyParser("json", { limit: "4kb" });
   app.useGlobalFilters({
     catch(error, host) {
       const res = host.switchToHttp().getResponse<Response>();
@@ -92,6 +111,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
         401: "sign_in_required",
         403: "access_denied",
         404: "not_found",
+        409: "stale_version",
         429: "rate_limited",
       };
       res.status(status).json({
