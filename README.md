@@ -23,6 +23,9 @@ In a second terminal with an Android emulator running, from the repository root:
 
 ```powershell
 Set-Location apps/mobile
+if (Test-Path "$env:TEMP\lefyi-sdk\flutter\bin\flutter.bat") {
+  $env:Path = "$env:TEMP\lefyi-sdk\flutter\bin;$env:Path"
+}
 flutter pub get --enforce-lockfile
 flutter analyze
 flutter test --dart-define=LEFYI_API=http://127.0.0.1:3100/api/v1/

@@ -23,23 +23,31 @@ void main() {
       final restored = await api.load(null);
       expect(restored.selected, id);
       expect(restored.current!.schedule, '19:30 – 06:00 next day');
-      final window = serviceWindow(
-        DateTime.now().toUtc().add(const Duration(days: 3)),
-        '23:00',
-        '01:00',
-      );
+      final day = DateTime.now().toUtc().add(const Duration(days: 3));
+      var window = serviceWindow(day, '23:00', '01:00');
       Future<Seat?> demo() async => (await api.seats(
         id,
         window,
       )).where((s) => s.label == 'DEMO-01').firstOrNull;
       if (await demo() == null) await api.addSeat(id, 'DEMO-01');
-      final seat = (await demo())!;
-      if (seat.available) {
-        final key = const Uuid().v4();
-        final expiry = await api.hold(id, seat.id, window, key);
-        expect(expiry, isNotNull);
-        expect(await api.hold(id, seat.id, window, key), expiry);
+      var seat = (await demo())!;
+      for (var offset = 1; !seat.available && offset <= 10; offset++) {
+        window = serviceWindow(
+          day.add(Duration(days: offset)),
+          '23:00',
+          '01:00',
+        );
+        seat = (await demo())!;
       }
+      expect(seat.available, isTrue);
+      final key = const Uuid().v4();
+      final expiry = await api.hold(id, seat.id, window, key);
+      expect(expiry, isNotNull);
+      expect(
+        expiry!.difference(DateTime.now().toUtc()).inSeconds,
+        inInclusiveRange(570, 601),
+      );
+      expect(await api.hold(id, seat.id, window, key), expiry);
       expect((await demo())!.available, isFalse);
       await api.logout();
       await api.login('staff');
