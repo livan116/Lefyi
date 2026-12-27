@@ -10,6 +10,23 @@ class BillingApi extends WorkspaceApi {
   BillingApi() : super('http://localhost/');
   final entries = <CashEntry>[];
   bool showReceipt = false;
+  @override
+  bool sandboxEnabled = false;
+  String? outcome;
+  @override
+  Future<HallInvoice> checkout(
+    String branch,
+    String student,
+    String membership, {
+    required String key,
+    String? order,
+    String? action,
+  }) async {
+    expect(order, outcome == null ? null : 'checkout');
+    outcome = action;
+    return invoice(branch, student, membership);
+  }
+
   final refunds = <RefundEntry>[];
   @override
   Future<HallInvoice> refund(
@@ -52,6 +69,13 @@ class BillingApi extends WorkspaceApi {
     }
     return HallInvoice({
       'invoiceNumber': 'H-one',
+      if (outcome != null)
+        'checkout': {
+          'id': 'checkout',
+          'state': outcome == 'fail' ? 'failed' : 'pending',
+          'amountPaise': 49905,
+          'canSimulate': outcome == 'start',
+        },
       'refunds': [
         if (refunds.isNotEmpty)
           {
@@ -142,6 +166,19 @@ void main() {
     await tester.pumpAndSettle();
     return api;
   }
+
+  testWidgets('student can decline and retry a test checkout', (tester) async {
+    final api = BillingApi()..sandboxEnabled = true;
+    addTearDown(api.dispose);
+    await open(tester, 'student', fixture: api);
+    await tester.tap(find.text('Start test checkout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Simulate approval'), findsOneWidget);
+    await tester.tap(find.text('Decline'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Payment declined'), findsOneWidget);
+    expect(find.text('Start test checkout'), findsOneWidget);
+  });
 
   testWidgets('only owners confirm a cash refund and retry with the same key', (
     tester,

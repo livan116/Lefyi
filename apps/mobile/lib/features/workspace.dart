@@ -80,11 +80,15 @@ class BranchSummary {
       present = data['present'] as int,
       active = data['active'] as int,
       cashToday = data['finances']?['cashTodayPaise'] as int?,
+      returnedToday = data['finances']?['returnedTodayPaise'] as int?,
+      manualToday = data['finances']?['manualTodayPaise'] as int?,
+      simulatedToday = data['finances']?['simulatedTodayPaise'] as int?,
       outstanding = data['finances']?['outstandingPaise'] as int?,
       entries = data['entries'] as int;
   final String updated;
   final int seats, reserved, present, entries, active;
   final int? cashToday, outstanding;
+  final int? returnedToday, manualToday, simulatedToday;
 }
 
 class StaffInvite {
@@ -409,6 +413,29 @@ class WorkspaceApi {
       data: action.body,
     );
     return HallInvoice(result.data!);
+  }
+
+  bool get sandboxEnabled => demoEnabled;
+
+  Future<HallInvoice> checkout(
+    String branch,
+    String student,
+    String membership, {
+    required String key,
+    String? order,
+    String? action,
+  }) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    await _dio.post<Map<String, dynamic>>(
+      'sandbox/branches/$branch/students/$student/memberships/$membership/checkout',
+      data: order == null
+          ? <String, Object>{}
+          : {'order': order, 'action': action},
+      options: options,
+      cancelToken: _cancel,
+    );
+    return invoice(branch, student, membership);
   }
 
   Future<HallInvoice> invoice(

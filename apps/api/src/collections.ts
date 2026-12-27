@@ -93,7 +93,7 @@ export class Collections {
       >`
        SELECT coalesce(sum(c.amount) FILTER(WHERE c.amount>0),0) AS amount,coalesce(-sum(c.amount) FILTER(WHERE c.amount<0),0) AS refunded,
        (count(*) FILTER(WHERE c.amount>0))::int AS count FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
-       WHERE m.branch_id=${branch}::uuid AND c.transfer_id IS NULL AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
+       WHERE m.branch_id=${branch}::uuid AND c.transfer_id IS NULL AND c.online_id IS NULL AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
         AND c.recorded_at<(${day}::date+1)::timestamp AT TIME ZONE ${access.zone}`;
       const cashPaise = Number(total.amount);
       const data = edit?.body as Record<string, unknown> | undefined;
@@ -217,6 +217,7 @@ export class Collections {
         {
           hall: string;
           upi: boolean;
+          online: boolean;
           branch: string;
           plan: string;
           invoice: string;
@@ -228,7 +229,7 @@ export class Collections {
           end: string;
         }[]
       >`
-        SELECT o.name AS hall,b.name AS branch,m.plan_name AS plan,m.invoice_number AS invoice,c.id AS number,c.amount,c.transfer_id IS NOT NULL AS upi,
+        SELECT o.name AS hall,b.name AS branch,m.plan_name AS plan,m.invoice_number AS invoice,c.id AS number,c.amount,c.transfer_id IS NOT NULL AS upi,c.online_id IS NOT NULL AS online,
         c.balance_before-c.amount AS due,to_char(c.recorded_at AT TIME ZONE m.zone,'YYYY-MM-DD HH24:MI:SS') AS recorded,
         to_char(m.first_day,'YYYY-MM-DD') AS first,to_char(m.end_exclusive-1,'YYYY-MM-DD') AS end
         FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
@@ -243,9 +244,11 @@ export class Collections {
       const clean = (value: string) =>
         value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
       return [
-        row.upi
-          ? "LEFYI   /   DEMO MANUAL UPI RECEIPT"
-          : "LEFYI   /   DEMO CASH RECEIPT",
+        row.online
+          ? "LEFYI   /   SIMULATED ONLINE RECEIPT"
+          : row.upi
+            ? "LEFYI   /   DEMO MANUAL UPI RECEIPT"
+            : "LEFYI   /   DEMO CASH RECEIPT",
         clean(row.hall) + "  /  " + clean(row.branch),
         "",
         "Receipt R-" + row.number,
@@ -254,9 +257,11 @@ export class Collections {
         "",
         clean(row.plan),
         "Session dates " + row.first + " to " + row.end,
-        (row.upi
-          ? "UPI manually matched by owner (no provider verification) "
-          : "Cash received ") + money(row.amount),
+        (row.online
+          ? "Simulated online payment "
+          : row.upi
+            ? "UPI manually matched by owner (no provider verification) "
+            : "Cash received ") + money(row.amount),
         "Balance at issue " + money(row.due),
         "",
         "Sandbox only. No tax applied. This is not a tax invoice.",
@@ -327,8 +332,14 @@ export class Collections {
         receiptId = result.id;
       }
       // A concurrent match must appear with its receipt in the same snapshot.
-      const [{ receipts, transfers, refunds }] = await tx.$queryRaw<
+      const [{ receipts, transfers, refunds, checkout }] = await tx.$queryRaw<
         {
+          checkout: {
+            id: string;
+            amountPaise: number;
+            state: string;
+            canSimulate: boolean;
+          } | null;
           refunds: {
             id: string;
             receiptId: string;
@@ -342,7 +353,7 @@ export class Collections {
             amountPaise: number;
             balancePaise: number;
             recordedAt: string;
-            method: "cash" | "manual_upi";
+            method: "cash" | "manual_upi" | "sandbox";
           }[];
           transfers: {
             id: string;
@@ -353,9 +364,11 @@ export class Collections {
           }[];
         }[]
       >`
-        SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
+        SELECT (SELECT jsonb_build_object('id',id,'amountPaise',amount,'state',state,'canSimulate',actor=${actor} AND outcome IS NULL AND state='pending')
+          FROM sandbox_order WHERE membership_id=${id}::uuid ORDER BY created_at DESC,id LIMIT 1) AS checkout,
+        coalesce((SELECT jsonb_agg(jsonb_build_object(
           'id',id,'amountPaise',amount,'balancePaise',balance_before-amount,'recordedAt',recorded_at,
-          'method',CASE WHEN transfer_id IS NULL THEN 'cash' ELSE 'manual_upi' END) ORDER BY recorded_at DESC,id)
+          'method',CASE WHEN online_id IS NOT NULL THEN 'sandbox' WHEN transfer_id IS NULL THEN 'cash' ELSE 'manual_upi' END) ORDER BY recorded_at DESC,id)
           FROM hall_cash WHERE membership_id=${id}::uuid AND amount>0),'[]'::jsonb) AS receipts,
         coalesce((SELECT jsonb_agg(jsonb_build_object(
           'id',id,'receiptId',reverses,'amountPaise',-amount,'balancePaise',balance_before-amount,'reason',refund_reason,'recordedAt',recorded_at)
@@ -375,6 +388,7 @@ export class Collections {
         duePaise,
         status: duePaise === 0 ? "paid" : paidPaise ? "partial" : "unpaid",
         receiptId,
+        checkout,
         refunds,
         refundedPaise,
         refundId,

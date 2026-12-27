@@ -9,6 +9,7 @@ import {
   Get,
   Put,
   Post,
+  Req,
   HttpCode,
   Param,
   Module,
@@ -28,6 +29,7 @@ import { Capacity } from "./capacity";
 import { Students } from "./students";
 import { Memberships } from "./memberships";
 import { Collections } from "./collections";
+import { SandboxPayments } from "./sandbox-payments";
 import { Attendance } from "./attendance";
 import { parseHours } from "./hours";
 import { registerHall, setupBranch } from "./branch-setup";
@@ -670,6 +672,42 @@ class StaffController {
     );
   }
 }
+@Controller("sandbox")
+class SandboxController {
+  constructor(
+    @Inject("identity") private auth: DemoIdentity,
+    private payments: SandboxPayments,
+  ) {}
+  @Post("branches/:branch/students/:student/memberships/:membership/checkout")
+  @HttpCode(200)
+  async checkout(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) membership: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.payments.run(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      membership,
+      res.get("X-Request-Id")!,
+      body,
+      key,
+    );
+  }
+  @Post("webhook")
+  @HttpCode(200)
+  webhook(
+    @Req() req: Request & { rawBody?: Buffer },
+    @Headers("x-sandbox-signature") signature: string,
+  ) {
+    return this.payments.ingest(req.rawBody, signature);
+  }
+}
 @Controller("demo")
 class DemoController {
   constructor(@Inject("identity") private auth: DemoIdentity) {}
@@ -691,7 +729,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
       DirectoryController,
       StudentController,
       ...(identity instanceof DemoIdentity
-        ? [DemoController, SetupController, StaffController]
+        ? [DemoController, SetupController, StaffController, SandboxController]
         : []),
     ],
     providers: [
@@ -703,6 +741,14 @@ export async function createApp(store: Workspaces, identity: Identity) {
       { provide: Students, useValue: new Students(store.db) },
       { provide: Memberships, useValue: new Memberships(store.db) },
       { provide: Collections, useValue: new Collections(store.db) },
+      ...(identity instanceof DemoIdentity
+        ? [
+            {
+              provide: SandboxPayments,
+              useValue: new SandboxPayments(store.db),
+            },
+          ]
+        : []),
       { provide: Attendance, useValue: new Attendance(store.db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
     ],
@@ -712,6 +758,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
     logger: false,
     abortOnError: false,
     bodyParser: false,
+    rawBody: true,
   });
   app.setGlobalPrefix("api/v1");
   app.use(helmet());

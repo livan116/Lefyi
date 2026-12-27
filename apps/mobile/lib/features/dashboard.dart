@@ -148,7 +148,24 @@ class Dashboard extends ConsumerWidget {
                 children: [
                   Text('Hall collections', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
+                  if (summary.returnedToday != null) ...[
+                    Text(
+                      'Cash received today · ${hallPrice(summary.cashToday! + summary.returnedToday!)}',
+                    ),
+                    Text(
+                      'Cash returned today · ${hallPrice(summary.returnedToday!)}',
+                    ),
+                  ],
                   Text('Net cash today · ${hallPrice(summary.cashToday!)}'),
+                  if (summary.manualToday != null)
+                    Text(
+                      'Manually matched UPI today · ${hallPrice(summary.manualToday!)}',
+                    ),
+                  if (summary.simulatedToday != null)
+                    Text(
+                      'Simulated online today · ${hallPrice(summary.simulatedToday!)}',
+                    ),
+                  const Divider(),
                   Text('Outstanding · ${hallPrice(summary.outstanding!)}'),
                   Text(
                     'Includes scheduled memberships',

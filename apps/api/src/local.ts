@@ -283,6 +283,26 @@ export async function local() {
     ) {
       await admin.query(readFileSync("migrations/022_refunds.sql", "utf8"));
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.sandbox_order') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(readFileSync("migrations/023_checkout.sql", "utf8"));
+    }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regprocedure('public.sandbox_reconcile()') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(
+        readFileSync("migrations/024_reconciliation.sql", "utf8"),
+      );
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

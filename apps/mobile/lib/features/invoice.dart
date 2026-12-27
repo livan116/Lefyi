@@ -20,6 +20,7 @@ class InvoicePage extends ConsumerStatefulWidget {
 
 class _InvoiceState extends ConsumerState<InvoicePage> {
   HallInvoice? invoice;
+  String? checkoutKey;
   String? error;
   bool busy = true;
   bool exporting = false;
@@ -82,8 +83,10 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     CashEntry? entry,
     TransferAction? action,
     RefundEntry? refund,
+    String? checkoutAction,
   ]) async {
-    if (!mounted) return;
+    if (!mounted || (busy && checkoutAction != null)) return;
+    final order = invoice?.checkout;
     setState(() {
       busy = true;
       error = null;
@@ -91,7 +94,16 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     });
     try {
       final api = ref.read(apiProvider);
-      final data = refund != null
+      final data = checkoutAction != null
+          ? await api.checkout(
+              widget.branch.id,
+              widget.student.id,
+              widget.membership.id,
+              key: checkoutKey ??= const Uuid().v4(),
+              order: checkoutAction == 'start' ? null : order!.id,
+              action: checkoutAction,
+            )
+          : refund != null
           ? await api.refund(
               widget.branch.id,
               widget.student.id,
@@ -114,6 +126,9 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       if (!mounted) return;
       amount.clear();
       invoice = data;
+      if (checkoutAction != null || data.checkout?.state == 'pending') {
+        checkoutKey = null;
+      }
       retryRefund = null;
       if (refund != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -140,6 +155,8 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       } else if ([401, 403, 404].contains(code)) {
         error =
             'Invoice unavailable. Return to your workspace to check access.';
+      } else if (checkoutAction != null) {
+        error = 'Test payment status unknown. Refresh the invoice and check the receipts before trying again.';
       } else if (refund != null) {
         retryRefund = refund;
         error = 'Refund unconfirmed. Check the history or retry the same entry. Do not return cash again.';
@@ -385,6 +402,8 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
   @override
   Widget build(BuildContext context) {
     final bill = invoice;
+    final order = bill?.checkout;
+    void simulate(String action) => load(null, null, null, action);
     final theme = Theme.of(context);
     final m = widget.membership;
     return Scaffold(
@@ -461,6 +480,52 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                   ),
                 ),
               ),
+              if (ref.read(apiProvider).sandboxEnabled &&
+                  ['owner', 'student'].contains(widget.branch.role) &&
+                  (bill.due > 0 ||
+                      order?.state == 'pending' ||
+                      order?.state == 'review')) ...[
+                const SizedBox(height: 16),
+                Text('Test checkout', style: theme.textTheme.titleMedium),
+                const Text('Simulation only. No money moves.'),
+                if (order?.state == 'review')
+                  const Text(
+                    'The balance changed during checkout. Payment held for review. Do not pay again.',
+                  )
+                else if (order != null && order.state == 'pending') ...[
+                  Text('Pending payment of ${hallPrice(order.amount)}'),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (order.canSimulate) ...[
+                        FilledButton(
+                          onPressed: () => simulate('capture'),
+                          child: const Text('Simulate approval'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => simulate('fail'),
+                          child: const Text('Decline'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => simulate('delay'),
+                          child: const Text('Delay confirmation'),
+                        ),
+                      ],
+                      TextButton(
+                        onPressed: () => simulate('reconcile'),
+                        child: const Text('Check payment status'),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  if (order?.state == 'failed')
+                    const Text('Payment declined. No credit was applied.'),
+                  FilledButton(
+                    onPressed: () => simulate('start'),
+                    child: const Text('Start test checkout'),
+                  ),
+                ],
+              ],
               if (bill.due > 0 &&
                   [
                     'owner',
@@ -556,7 +621,9 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                         style: theme.textTheme.titleSmall,
                       ),
                       Text(
-                        r.manualUpi
+                        r.simulated
+                            ? 'Simulated online payment'
+                            : r.manualUpi
                             ? 'Manual UPI · matched by owner without provider verification'
                             : 'Cash',
                       ),
@@ -571,7 +638,9 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                         Text(refundReasons[f.reason] ?? 'Cash refund'),
                         SelectableText('Refund F-${f.id}'),
                       ],
-                      if (!r.manualUpi && bill.available(r) == 0)
+                      if (!r.simulated &&
+                          !r.manualUpi &&
+                          bill.available(r) == 0)
                         const Text('Fully refunded'),
                       if (widget.branch.role == 'owner' &&
                           bill.available(r) > 0)

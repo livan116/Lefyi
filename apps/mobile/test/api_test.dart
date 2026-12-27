@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefyi/features/workspace.dart';
+import 'package:lefyi/features/student.dart';
 import 'package:lefyi/features/seats.dart';
 import 'package:uuid/uuid.dart';
 
@@ -195,6 +196,9 @@ void main() {
     final metrics = await api.dashboard(id);
     expect(metrics.outstanding, greaterThanOrEqualTo(40000));
     expect(metrics.cashToday, isNotNull);
+    expect(metrics.returnedToday, greaterThanOrEqualTo(0));
+    expect(metrics.manualToday, greaterThanOrEqualTo(0));
+    expect(metrics.simulatedToday, greaterThanOrEqualTo(0));
     await api.logout();
     await api.login('staff');
     expect((await api.load(null)).branches.any((b) => b.id == id), isFalse);
@@ -257,6 +261,79 @@ void main() {
     expect((await api.attendance(branch, own.id)).eligibleSeat, isNull);
     await api.logout();
   }, skip: endpoint.isEmpty ? 'Requires the local demo API' : false);
+  test(
+    'delayed checkout survives reload and repeated reconciliation',
+    () async {
+      final api = WorkspaceApi(endpoint);
+      addTearDown(api.dispose);
+      await api.login('owner');
+      final branch = (await api.load(null)).branches
+          .firstWhere((b) => b.name == 'Central');
+      final id = branch.id;
+      const code = 'TEST-ONLINE';
+      final student =
+          (await api.students(
+            id,
+            query: code,
+            archived: false,
+          )).items.where((s) => s.code == code).firstOrNull ??
+          await api.createStudent(
+            id,
+            code,
+            'Test Checkout',
+            null,
+            const Uuid().v4(),
+          );
+      final previous = await api.memberships(id, student.id);
+      String bill;
+      if (previous.isEmpty) {
+        final plan = await api.createPlan(branch, {
+          'name': 'Checkout test',
+          'opens': branch.opens!,
+          'closes': branch.closes!,
+          'days': 1,
+          'pricePaise': 25000,
+        }, 'be3666ad-0534-4c4e-b08f-e91582d9fa37');
+        final day = dateLabel(
+          DateTime.now().toUtc().add(const Duration(days: 57)),
+        );
+        bill = (await api.admit(
+          branch,
+          student.id,
+          null,
+          day,
+          const Uuid().v4(),
+          planId: plan.id,
+        )).id;
+      } else {
+        bill = previous.first.id;
+      }
+      Future<HallInvoice> send([String? order, String? action]) => api.checkout(
+        id,
+        student.id,
+        bill,
+        key: 'e8a26188-7783-4dc1-a302-1d800c2aa0ae',
+        order: order,
+        action: action,
+      );
+      final started = await send();
+      final order = started.checkout!;
+      expect(order.amount, 25000);
+      if (order.state == 'pending') {
+        final held = await send(order.id, 'delay');
+        expect(held.due, 25000);
+        expect(held.checkout!.canSimulate, isFalse);
+      }
+      await send(order.id, 'reconcile');
+      final settled = await send(order.id, 'reconcile');
+      expect(settled.checkout!.state, 'captured');
+      expect(settled.due, 0);
+      expect(settled.receipts.single.simulated, isTrue);
+      expect(settled.available(settled.receipts.single), 0);
+      await api.logout();
+    },
+    skip: endpoint.isEmpty ? 'Requires the local demo API' : false,
+  );
   test(
     'staff report a manual transfer and the owner matches it once',
     () async {

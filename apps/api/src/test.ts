@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { local } from "./local";
+import { SandboxPayments } from "./sandbox-payments";
 import { Students } from "./students";
 import { DemoIdentity, ManagedIdentity } from "./identity";
 
@@ -779,6 +780,9 @@ test("isolated directory and persistent preference", async (t) => {
             ).body.finances;
           assert.deepEqual(await totals(), {
             cashTodayPaise: 9905,
+            returnedTodayPaise: 0,
+            manualTodayPaise: 0,
+            simulatedTodayPaise: 0,
             outstandingPaise: 40000,
           });
           await cash(staff, 9000, 49905, key).expect(409);
@@ -796,6 +800,9 @@ test("isolated directory and persistent preference", async (t) => {
           assert.equal((await view(owner, file).expect(200)).text, copy.text);
           assert.deepEqual(await totals(), {
             cashTodayPaise: 49905,
+            returnedTodayPaise: 0,
+            manualTodayPaise: 0,
+            simulatedTodayPaise: 0,
             outstandingPaise: 0,
           });
           await admin.query(
@@ -804,6 +811,9 @@ test("isolated directory and persistent preference", async (t) => {
           );
           assert.deepEqual(await totals(), {
             cashTodayPaise: 40000,
+            returnedTodayPaise: 0,
+            manualTodayPaise: 0,
+            simulatedTodayPaise: 0,
             outstandingPaise: 0,
           });
           assert.equal(paid.receipts.length, 3);
@@ -939,6 +949,9 @@ test("isolated directory and persistent preference", async (t) => {
           );
           assert.deepEqual(await summary(), {
             cashTodayPaise: 40000,
+            returnedTodayPaise: 0,
+            manualTodayPaise: 30000,
+            simulatedTodayPaise: 0,
             outstandingPaise: 19905,
           });
           await http
@@ -1052,6 +1065,9 @@ test("isolated directory and persistent preference", async (t) => {
               assert.equal((await copy()).text, original);
               assert.deepEqual(await summary(), {
                 cashTodayPaise: 40000,
+                returnedTodayPaise: 100,
+                manualTodayPaise: 0,
+                simulatedTodayPaise: 0,
                 outstandingPaise: 19905,
               });
               const replacement = await http
@@ -1079,6 +1095,199 @@ test("isolated directory and persistent preference", async (t) => {
                 /42501|permission denied/i,
               );
             },
+          );
+        },
+      );
+      await t.test(
+        "sandbox checkout authenticates deliveries, reconciles delayed credits and isolates receipts",
+        async () => {
+          const invoice =
+            root + "/" + profile.id + "/memberships/" + second.id + "/invoice";
+          const route = invoice
+            .replace("/me/", "/sandbox/")
+            .replace("/invoice", "/checkout");
+          const checkout = (
+            token: string,
+            body: object,
+            key = randomUUID(),
+            url = route,
+          ) =>
+            http
+              .post(url)
+              .set("Authorization", token)
+              .set("Idempotency-Key", key)
+              .send(body);
+          const read = async () =>
+            (await http.get(invoice).set("Authorization", student).expect(200))
+              .body;
+          const key = randomUUID();
+          await checkout(staff, {}).expect(409);
+          await checkout(
+            owner,
+            {},
+            randomUUID(),
+            route.replace(branches[0].id, lake),
+          ).expect(409);
+          await checkout(student, { amount: 1 }).expect(400);
+          const failed = (await checkout(student, {}, key).expect(200)).body;
+          assert.equal(failed.amountPaise, 19805);
+          assert.deepEqual(
+            (await checkout(student, {}, key).expect(200)).body,
+            failed,
+          );
+          await checkout(student, {}).expect(409);
+          await checkout(owner, {
+            order: failed.order,
+            action: "capture",
+          }).expect(409);
+          await checkout(student, {
+            order: failed.order,
+            action: "fail",
+          }).expect(200);
+          assert.equal((await read()).checkout.state, "failed");
+          const { order } = (await checkout(student, {}).expect(200)).body;
+          await checkout(student, { order, action: "delay" }).expect(200);
+          assert.equal((await read()).duePaise, 19805);
+          const [row] = (
+            await admin.query("SELECT * FROM sandbox_order WHERE id=$1", [
+              order,
+            ])
+          ).rows;
+          const event = {
+            event: randomUUID(),
+            order,
+            amount: 19805,
+            account: row.organization_id,
+            payment: row.payment_id,
+            currency: "INR",
+            outcome: "captured",
+          };
+          const send = (
+            body: object,
+            signature = app
+              .get(SandboxPayments)
+              .sign(Buffer.from(JSON.stringify(body))),
+          ) =>
+            http
+              .post("/api/v1/sandbox/webhook")
+              .set("Content-Type", "application/json")
+              .set("X-Sandbox-Signature", signature)
+              .send(JSON.stringify(body));
+          await send(event, "0".repeat(64)).expect(401);
+          for (const changes of [
+            { amount: 1 },
+            { currency: "USD" },
+            { payment: randomUUID() },
+            { account: randomUUID() },
+            { outcome: "failed" },
+          ]) {
+            await send({ ...event, ...changes, event: randomUUID() }).expect(
+              409,
+            );
+          }
+          assert.equal((await read()).duePaise, 19805);
+          const results = await Promise.all([
+            send(event).expect(200),
+            send(event).expect(200),
+          ]);
+          assert.deepEqual(results[0].body, results[1].body);
+          await send({ ...event, amount: 100 }).expect(409);
+          await send({ ...event, event: randomUUID() }).expect(200);
+          await checkout(student, { order, action: "reconcile" }).expect(200);
+          const paid = await read();
+          assert.equal(paid.duePaise, 0);
+          assert.equal(
+            paid.receipts.filter(
+              (r: { method: string }) => r.method === "sandbox",
+            ).length,
+            1,
+          );
+          const online = paid.receipts[0];
+          assert.equal(online.method, "sandbox");
+          await http
+            .post(invoice + "/receipts/" + online.id + "/refunds")
+            .set("Authorization", owner)
+            .set("Idempotency-Key", randomUUID())
+            .send({
+              amountPaise: 100,
+              expectedPaise: 19805,
+              reason: "duplicate",
+            })
+            .expect(409);
+          assert.match(
+            (
+              await http
+                .get(invoice + "/receipts/" + online.id)
+                .set("Authorization", student)
+                .expect(200)
+            ).text,
+            /SIMULATED ONLINE/,
+          );
+          const next = (await book(date(106)).expect(201)).body;
+          const other = route.replace(second.id, next.id);
+          const delayed = (
+            await checkout(owner, {}, randomUUID(), other).expect(200)
+          ).body.order;
+          await checkout(
+            owner,
+            { order: delayed, action: "delay" },
+            randomUUID(),
+            other,
+          ).expect(200);
+          await http
+            .post(invoice.replace(second.id, next.id) + "/cash")
+            .set("Authorization", staff)
+            .set("Idempotency-Key", randomUUID())
+            .send({ amountPaise: 100, expectedPaise: 49905 })
+            .expect(200);
+          const worker = app.get(SandboxPayments);
+          assert.equal(await worker.reconcile(), 0);
+          await admin.query(
+            "UPDATE sandbox_order SET decided_at=now()-interval '3 minutes' WHERE id=$1",
+            [delayed],
+          );
+          const batches = await Promise.all([
+            worker.reconcile(),
+            worker.reconcile(),
+          ]);
+          assert.equal(batches[0] + batches[1], 1);
+          assert.equal(await worker.reconcile(), 0);
+          assert.equal(
+            (
+              await admin.query("SELECT state FROM sandbox_order WHERE id=$1", [
+                delayed,
+              ])
+            ).rows[0].state,
+            "review",
+          );
+          assert.equal(
+            (
+              await checkout(
+                owner,
+                { order: delayed, action: "reconcile" },
+                randomUUID(),
+                other,
+              ).expect(200)
+            ).body.state,
+            "review",
+          );
+          await checkout(owner, {}, randomUUID(), other).expect(409);
+          const totals = (
+            await http
+              .get(path + "/" + branches[0].id + "/dashboard")
+              .set("Authorization", owner)
+              .expect(200)
+          ).body.finances;
+          assert.deepEqual(totals, {
+            cashTodayPaise: 40225,
+            returnedTodayPaise: 75,
+            manualTodayPaise: 0,
+            simulatedTodayPaise: 19805,
+            outstandingPaise: 49805,
+          });
+          await admin.query(
+            "UPDATE hall_cash SET recorded_at=date_trunc('day',now(),'Asia/Kolkata')-interval '1 second' WHERE online_id=$1",
+            [order],
           );
         },
       );
@@ -1520,6 +1729,8 @@ test("isolated directory and persistent preference", async (t) => {
           "cash_close",
           "drawer_entry",
           "hall_transfer",
+          "sandbox_order",
+          "sandbox_event",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

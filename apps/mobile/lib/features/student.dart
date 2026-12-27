@@ -76,10 +76,11 @@ class HallReceipt {
       amount = data['amountPaise'] as int,
       remaining = data['balancePaise'] as int,
       manualUpi = data['method'] == 'manual_upi',
+      simulated = data['method'] == 'sandbox',
       recorded = DateTime.parse(data['recordedAt'] as String);
   final String id;
   final int amount, remaining;
-  final bool manualUpi;
+  final bool manualUpi, simulated;
   final DateTime recorded;
 }
 
@@ -108,9 +109,24 @@ class CashRefund {
   final DateTime recorded;
 }
 
+class TestCheckout {
+  TestCheckout(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      state = data['state'] as String,
+      amount = data['amountPaise'] as int,
+      canSimulate = data['canSimulate'] == true;
+  final String id, state;
+  final int amount;
+  final bool canSimulate;
+}
+
 class HallInvoice {
+  final TestCheckout? checkout;
   HallInvoice(Map<String, dynamic> data)
     : number = data['invoiceNumber'] as String,
+      checkout = data['checkout'] == null
+          ? null
+          : TestCheckout(data['checkout'] as Map<String, dynamic>),
       total = data['totalPaise'] as int,
       paid = data['paidPaise'] as int,
       due = data['duePaise'] as int,
@@ -130,7 +146,7 @@ class HallInvoice {
   final int total, paid, due;
   final List<HallReceipt> receipts;
   final List<CashRefund> refunds;
-  int available(HallReceipt r) => r.manualUpi
+  int available(HallReceipt r) => r.manualUpi || r.simulated
       ? 0
       : r.amount -
             refunds

@@ -71,6 +71,8 @@ Migration 008 uses a separate demo subject, always grants the staff role and rec
 
 The owner and reception home screen displays a timestamped branch snapshot. Reserved now counts confirmed seats for the current instant over configured physical seats. It excludes temporary holds. Checked in counts visits without a checkout, including missed checkouts. Active students counts distinct students between the first opening and final closing of their membership. Entries today counts check-ins since branch-local midnight, including repeat visits. Refresh totals after work on another device. The app refreshes when you return from Students or Seats. Owners also see cash recorded since local midnight and outstanding fees across all branch admissions, including scheduled memberships.
 
+The owner breakdown separates gross cash received, cash returned, net cash, manually matched UPI and simulated online credits. Each entry counts on its posting day in branch time, including refunds for earlier payments. Pending transfers and payments held for review do not count. These are collection figures, not recognized revenue.
+
 ### Check student profiles
 
 Use only fictional data. In Central, choose Staff → Students → Add student. Enter a branch-specific code and a name. The optional Indian mobile number is unverified and does not link a login. Reopen the row to edit or archive it. Select Archived to restore a profile. The search field accepts names or codes and returns 25 students at a time. Submit with the search icon or keyboard. Students with upcoming or active sessions cannot be archived.
@@ -98,6 +100,14 @@ Use synthetic data only. As Staff, open a priced membership with an outstanding 
 As Owner, open the same invoice. Review the amount and reference against the hall's own records before choosing **Match credit** or **Reject**. The demo has no bank connection. Matching issues a manual receipt and reduces dues once. A rejected report stays in history and releases its reference for correction. If another payment reduces the balance below the reported amount, the server blocks matching. Resolve the discrepancy separately.
 
 Students can see matched receipts without internal transfer references. The daily drawer and owner cash totals include cash only. Use the latest client for manual transfers because older builds label all receipts as cash.
+
+### Test online checkout locally
+
+Use a demo build with a synthetic invoice. Open **Balance and receipts** as the owner or linked student and select **Start test checkout**. The API fixes the amount from the current balance. Only the person who started the order can simulate approval, decline or a delayed confirmation. No money moves and no payment credentials are needed.
+
+After **Delay confirmation**, the balance stays due until **Check payment status** or a background check processes the stored outcome. The local API checks up to 20 outcomes every minute once they are two minutes old. Refresh the invoice to see the receipt. A second delivery cannot create a second credit. If a cash entry changed the balance first, the order stays under review and blocks new online orders. Manual resolution of review cases is still pending.
+
+Simulated receipts stay out of cash totals and cannot be refunded as cash. The local simulator signs events with a temporary process key. It does not connect to a payment gateway.
 
 ### Record a cash refund
 

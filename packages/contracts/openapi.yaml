@@ -151,9 +151,12 @@ paths:
                   finances:
                     type: object
                     description: Owners only. Cash since branch-local midnight and outstanding fees including future admissions.
-                    required: [cashTodayPaise, outstandingPaise]
+                    required: [cashTodayPaise, returnedTodayPaise, manualTodayPaise, simulatedTodayPaise, outstandingPaise]
                     properties:
                       cashTodayPaise: {type: integer, description: Cash received minus cash returned today. Can be negative.}
+                      returnedTodayPaise: {type: integer, minimum: 0, description: Cash refunds recorded today}
+                      manualTodayPaise: {type: integer, minimum: 0, description: Manual UPI matched today}
+                      simulatedTodayPaise: {type: integer, minimum: 0, description: Simulated online credits posted today}
                       outstandingPaise: {type: integer, minimum: 0}
                   active: {type: integer, minimum: 0}
         default: {$ref: '#/components/responses/Error'}
@@ -180,6 +183,74 @@ paths:
       responses:
         '200': {description: Session removed}
         default: {$ref: '#/components/responses/Error'}
+  /sandbox/branches/{branch}/students/{student}/memberships/{membership}/checkout:
+    post:
+      operationId: sandboxCheckout
+      description: Demo only. Send an empty object with an Idempotency-Key to open an order for the current invoice balance. Only the initiating owner or linked student can simulate an outcome. Either can reconcile. Reload the invoice for the ledger balance.
+      parameters:
+        - {name: branch, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: student, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {type: object, maxProperties: 0}
+                - type: object
+                  additionalProperties: false
+                  required: [order, action]
+                  properties:
+                    order: {type: string, format: uuid}
+                    action: {type: string, enum: [capture, fail, delay, reconcile]}
+      responses:
+        '200':
+          description: Order or delivery result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order, state, amountPaise]
+                properties:
+                  order: {type: string, format: uuid}
+                  state: {type: string, enum: [pending, captured, failed, review, duplicate]}
+                  amountPaise: {type: integer, minimum: 1}
+        '400': {description: Invalid key or action}
+        '401': {description: Missing or invalid session}
+        '409': {description: Order unavailable or conflicting}
+  /sandbox/webhook:
+    post:
+      operationId: sandboxWebhook
+      security: []
+      parameters:
+        - name: X-Sandbox-Signature
+          in: header
+          required: true
+          description: Hex HMAC-SHA256 over exact JSON bytes using the simulator's process-local key
+          schema: {type: string, pattern: '^[a-f0-9]{64}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, order, account, payment, amount, currency, outcome]
+              properties:
+                event: {type: string, format: uuid}
+                order: {type: string, format: uuid}
+                account: {type: string, format: uuid}
+                payment: {type: string, format: uuid}
+                amount: {type: integer, minimum: 1}
+                currency: {const: INR}
+                outcome: {type: string, enum: [captured, failed]}
+      responses:
+        '200': {description: Verified delivery recorded or replayed}
+        '400': {description: Malformed event}
+        '401': {description: Invalid signature}
+        '409': {description: Inconsistent payment or conflicting event}
   /me/branches:
     get:
       operationId: listBranches
@@ -870,6 +941,14 @@ components:
             properties:
               invoiceNumber: {type: string}
               totalPaise: {type: integer}
+              checkout:
+                type: [object, 'null']
+                required: [id, state, amountPaise, canSimulate]
+                properties:
+                  id: {type: string, format: uuid}
+                  state: {type: string, enum: [pending, captured, failed, review]}
+                  amountPaise: {type: integer, minimum: 1}
+                  canSimulate: {type: boolean}
               paidPaise: {type: integer}
               duePaise: {type: integer}
               status: {type: string, enum: [unpaid, partial, paid]}
@@ -906,7 +985,7 @@ components:
                   type: object
                   required: [id, amountPaise, balancePaise, recordedAt, method]
                   properties:
-                    method: {type: string, enum: [cash, manual_upi]}
+                    method: {type: string, enum: [cash, manual_upi, sandbox]}
                     id: {type: string, format: uuid}
                     amountPaise: {type: integer}
                     balancePaise: {type: integer}
