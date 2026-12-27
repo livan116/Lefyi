@@ -160,6 +160,26 @@ export async function local() {
     ) {
       await admin.query(readFileSync("migrations/009_plans.sql", "utf8"));
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.one_booking_per_session') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(readFileSync("migrations/010_floating.sql", "utf8"));
+    }
+    if (
+      !(
+        await admin.query(
+          "SELECT 1 FROM pg_constraint WHERE conrelid='public.fixed_membership'::regclass AND conname='student_session_window'",
+        )
+      ).rowCount
+    ) {
+      await admin.query(
+        readFileSync("migrations/011_membership_windows.sql", "utf8"),
+      );
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

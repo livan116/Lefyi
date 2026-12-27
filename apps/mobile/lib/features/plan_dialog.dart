@@ -96,7 +96,7 @@ class _PlanState extends ConsumerState<PlanDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${widget.branch.name} · ${widget.branch.schedule} IST'),
-            const Text('Fixed seat · Daily · ₹0'),
+            const Text('Daily · ₹0'),
             field('name', 'Plan name'),
             field('days', 'Days'),
             field('opens', 'Starts'),

@@ -12,7 +12,7 @@ type Visit = {
   seat: string;
   needsReview: boolean;
 };
-const projection = Prisma.sql`v.id,m.seat_label AS seat,
+const projection = Prisma.sql`v.id,v.seat_used AS seat,
 to_char(v.checked_in AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedIn",
 to_char(v.checked_out AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedOut",
 COALESCE(v.checked_out,statement_timestamp())>v.scheduled_end AS "needsReview"`;
@@ -37,7 +37,7 @@ export class Attendance {
       const active = async () => {
         const [row] = await tx.$queryRaw<
           { id: string; membership: string; seat: string }[]
-        >`SELECT r.id,m.id AS membership,m.seat_label AS seat FROM fixed_membership m JOIN reservation r ON r.membership_id=m.id AND r.branch_id=m.branch_id AND r.organization_id=m.organization_id
+        >`SELECT r.id,m.id AS membership,s.label AS seat FROM fixed_membership m JOIN reservation r ON r.membership_id=m.id AND r.branch_id=m.branch_id AND r.organization_id=m.organization_id JOIN seat s ON s.id=r.seat_id
  WHERE m.student_id=${student}::uuid AND m.branch_id=${branch}::uuid AND m.organization_id=${org}::uuid AND r.status='reserved' AND r.starts<=statement_timestamp() AND r.ends>statement_timestamp() LIMIT 1`;
         return row;
       };

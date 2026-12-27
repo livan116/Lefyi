@@ -56,6 +56,11 @@ export class Workspaces {
         unknown[]
       >`SELECT id FROM reservation WHERE branch_id=${id}::uuid AND ends>now() AND (status IN ('reserved','blocked') OR (status='hold' AND expires_at>now())) LIMIT 1`;
       if (active) throw new ConflictException();
+      const floating = await tx.$queryRaw<
+        unknown[]
+      >`SELECT id FROM fixed_membership WHERE branch_id=${id}::uuid AND seat_id IS NULL
+        AND (end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone>now() LIMIT 1`;
+      if (floating.length) throw new ConflictException();
       const [saved] = await tx.$queryRaw<
         Hours[]
       >`UPDATE branch SET opens=${hours.opens}::time, closes=${hours.closes}::time

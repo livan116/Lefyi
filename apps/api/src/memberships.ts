@@ -46,7 +46,7 @@ type Access = {
 type Membership = {
   id: string;
   studentId: string;
-  seatId: string;
+  seatId: string | null;
   seat: string;
   start: string;
   endExclusive: string;
@@ -88,16 +88,13 @@ function admissionInput(body: unknown) {
     typeof branchVersion !== "number" ||
     !Number.isSafeInteger(branchVersion) ||
     branchVersion < 1 ||
-    typeof seatId !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      seatId,
-    ) ||
+    (seatId !== null && !planKey(seatId)) ||
     !validDay(start)
   )
     throw new BadRequestException();
   return {
     branchVersion,
-    seatId: seatId.toLowerCase(),
+    seatId: seatId === null ? null : planKey(seatId),
     start,
     planId: planKey((body as Record<string, unknown>).planId),
   };
@@ -227,6 +224,31 @@ export class Memberships {
       return { items, branchVersion: scope.version };
     });
   }
+  floating(
+    actor: string,
+    branch: string,
+    member: string,
+    day: string,
+    seat?: string,
+    key?: string,
+  ) {
+    if (!validDay(day)) throw new BadRequestException();
+    return this.run(actor, branch, async (tx) => {
+      const [{ result }] = await tx.$queryRaw<
+        {
+          result: {
+            error?: string;
+            booked: string | null;
+            items: unknown[];
+          } | null;
+        }[]
+      >`SELECT floating_session(${branch}::uuid,${member}::uuid,${day}::date,${seat ?? null}::uuid,${key ?? null}::uuid) AS result`;
+      if (!result) throw new NotFoundException();
+      if (result.error === "date") throw new UnprocessableEntityException();
+      if (result.error) throw new ConflictException();
+      return result;
+    });
+  }
   history(actor: string, branch: string, student: string) {
     return this.run(actor, branch, async (tx, { org }) => {
       const [known] = await tx.$queryRaw<
@@ -276,9 +298,12 @@ export class Memberships {
         scope.zone !== "Asia/Kolkata"
       )
         throw new ConflictException();
-      const [seat] = await tx.$queryRaw<
-        { label: string }[]
-      >`SELECT label FROM seat WHERE id=${seatId}::uuid AND organization_id=${org}::uuid AND branch_id=${branch}::uuid`;
+      const [seat] =
+        seatId === null
+          ? [{ label: "Floating" }]
+          : await tx.$queryRaw<
+              { label: string }[]
+            >`SELECT label FROM seat WHERE id=${seatId}::uuid AND organization_id=${org}::uuid AND branch_id=${branch}::uuid`;
       if (!seat) throw new NotFoundException();
       const plan = await this.resolve(tx, scope, branch, planId);
       const [eligible] = await tx.$queryRaw<
@@ -292,6 +317,7 @@ export class Memberships {
  FROM branch WHERE id=${branch}::uuid AND organization_id=${org}::uuid
  ON CONFLICT DO NOTHING RETURNING ${columns}`;
       if (!saved) throw new ConflictException();
+      if (seatId === null) return saved;
       await tx.$executeRaw`UPDATE reservation SET status='expired',updated_at=now() WHERE seat_id=${seatId}::uuid AND branch_id=${branch}::uuid AND status='hold' AND expires_at<=clock_timestamp()`;
       const count =
         await tx.$executeRaw`INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends,status,expires_at,membership_id)

@@ -323,6 +323,28 @@ paths:
                       - {$ref: '#/components/schemas/Student'}
                       - {type: 'null'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/floating/{member}/{day}:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: day, in: path, required: true, schema: {type: string, format: date}}
+    get:
+      operationId: floatingSession
+      responses:
+        '200': {$ref: '#/components/responses/SessionSeats'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/floating/{member}/{day}/{seat}:
+    post:
+      operationId: bookFloatingSeat
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+        - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: day, in: path, required: true, schema: {type: string, format: date}}
+        - {name: seat, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '201': {$ref: '#/components/responses/SessionSeats'}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/plans:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -417,7 +439,7 @@ paths:
                 planId: {type: string, format: uuid}
                 branchVersion: {type: integer, minimum: 1}
                 start: {type: string, format: date}
-                seatId: {type: string, format: uuid}
+                  seatId: {type: [string, 'null'], format: uuid, description: Null grants floating access without a reservation}
       responses:
         '201':
           description: Saved admission or matching replay, owner only
@@ -477,7 +499,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         studentId: {type: string, format: uuid}
-        seatId: {type: string, format: uuid}
+        seatId: {type: [string, 'null'], format: uuid}
         seat: {type: string}
         planVersion: {type: string}
         planName: {type: string}
@@ -523,6 +545,19 @@ components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
   responses:
+    SessionSeats:
+      description: Existing booking label or available seats for a specific membership and session start date
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [booked, items]
+            properties:
+              booked: {type: [string, 'null']}
+              items:
+                type: array
+                maxItems: 100
+                items: {$ref: '#/components/schemas/Seat'}
     InvitationId:
       description: Staff invitation identifier
       content:

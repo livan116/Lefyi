@@ -53,7 +53,9 @@ class Membership {
       status = data['status'] as String,
       zone = data['zone'] as String,
       planName = data['planName'] as String? ?? 'Pilot week',
+      floating = data.containsKey('seatId') && data['seatId'] == null,
       pricePaise = data['pricePaise'] as int;
+  final bool floating;
   final String planName;
   int get days =>
       DateTime.parse('${endExclusive}T00:00Z')
@@ -71,3 +73,4 @@ class WeeklySeat {
 }
 
 typedef WeeklySeats = ({int branchVersion, List<WeeklySeat> items});
+typedef SessionSeats = ({String? booked, List<WeeklySeat> items});

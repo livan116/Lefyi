@@ -47,6 +47,51 @@ void main() {
     );
     final labels = (await api.seats(id, window)).map((s) => s.label);
     expect(labels, containsAll(['A-001', 'A-002', 'A-003', 'A-004']));
+    final matches = await api.students(
+      id,
+      query: 'TEST-FLOAT',
+      archived: false,
+    );
+    final profile =
+        matches.items.firstOrNull ??
+        await api.createStudent(
+          id,
+          'TEST-FLOAT',
+          'Test Floating',
+          null,
+          const Uuid().v4(),
+        );
+    final prior = await api.memberships(id, profile.id);
+    final membership =
+        prior
+            .where(
+              (m) =>
+                  m.floating &&
+                  m.start.compareTo(day) <= 0 &&
+                  m.endExclusive.compareTo(day) > 0,
+            )
+            .firstOrNull ??
+        await api.admit(
+          branch,
+          profile.id,
+          null,
+          day,
+          const Uuid().v4(),
+          planId: plan.id,
+        );
+    expect(membership.floating, isTrue);
+    final session = await api.sessionSeats(id, membership.id, day);
+    final booked =
+        session.booked ??
+        (await api.sessionSeats(
+          id,
+          membership.id,
+          day,
+          seat: session.items.first.id,
+          key: const Uuid().v4(),
+        )).booked;
+    expect(booked, isNotNull);
+    expect((await api.sessionSeats(id, membership.id, day)).booked, booked);
     await api.logout();
     await api.login('staff');
     expect((await api.load(null)).branches.any((b) => b.id == id), isFalse);

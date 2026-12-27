@@ -598,7 +598,86 @@ test("isolated directory and persistent preference", async (t) => {
         seats.length - 1,
       );
       await book(date(102)).expect(409);
+      const morning = (
+        await http
+          .post(url)
+          .set("Authorization", owner)
+          .set("Idempotency-Key", randomUUID())
+          .send({ ...plan, name: "Early", opens: "01:00", closes: "05:00" })
+          .expect(201)
+      ).body;
+      await http
+        .post(root + "/" + profile.id + "/memberships")
+        .set("Authorization", owner)
+        .set("Idempotency-Key", randomUUID())
+        .send({
+          branchVersion: version,
+          planId: morning.id,
+          start: date(103),
+          seatId: null,
+        })
+        .expect(409);
       await book(date(103)).expect(201);
+    },
+  );
+  await t.test(
+    "floating sessions assign one real seat and protect other profiles",
+    async () => {
+      const root = path + "/" + branches[0].id + "/students";
+      const version = (await get(owner)).body.branches[0].version;
+      const profiles = (
+        await http
+          .post(root + "/search")
+          .set("Authorization", owner)
+          .send({})
+          .expect(200)
+      ).body.items;
+      const day = (n: number) =>
+        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const start = day(150);
+      const create = async (code: string) => {
+        const id = profiles.find((s: { code: string }) => s.code === code).id;
+        return (
+          await http
+            .post(root + "/" + id + "/memberships")
+            .set("Authorization", owner)
+            .set("Idempotency-Key", randomUUID())
+            .send({ branchVersion: version, start, seatId: null })
+            .expect(201)
+        ).body.id;
+      };
+      const ids = [await create("DEMO-001"), await create("S-001")];
+      const url = (i: number, date = start) =>
+        root + "/floating/" + ids[i] + "/" + date;
+      const view = (i: number, token: string, date = start) =>
+        http.get(url(i, date)).set("Authorization", token);
+      await view(1, student).expect(404);
+      await view(0, student, day(157)).expect(422);
+      const seats = (await view(0, student).expect(200)).body.items;
+      assert.equal(seats.length, 2);
+      const keys = [randomUUID(), randomUUID()];
+      const book = (i: number, seat = 0, k = keys[i]) =>
+        http
+          .post(url(i) + "/" + seats[seat].id)
+          .set("Authorization", i ? staff : student)
+          .set("Idempotency-Key", k);
+      const result = await Promise.all([book(0), book(1)]);
+      assert.deepEqual(result.map((r) => r.status).sort(), [201, 409]);
+      const winner = result[0].status === 201 ? 0 : 1;
+      assert.equal(
+        (await book(winner).expect(201)).body.booked,
+        seats[0].label,
+      );
+      await book(winner, 1, randomUUID()).expect(409);
+      assert.equal(
+        (await view(1 - winner, staff).expect(200)).body.items.length,
+        1,
+      );
+      await book(1 - winner, 1, randomUUID()).expect(201);
+      assert.equal(
+        (await view(0, student, day(151)).expect(200)).body.items.length,
+        2,
+      );
     },
   );
   await t.test(

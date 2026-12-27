@@ -43,13 +43,13 @@ Choose Owner and switch between Central and Lakeside. Sign out and sign back in 
 
 Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. Closing earlier than opening means the following day in the displayed branch time zone. Equal values are rejected. Saving updates the version and writes an audit event in the same transaction. Other users see the saved hours after refreshing. A stale edit requires refreshing before saving again. The local HTTP test sets Lakeside to the example hours and selects it for Owner.
 
-The local runner applies migrations 002 through 007 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Future active holds, blocks or reservations prevent hours changes.
+The local runner applies migrations 002 through 011 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Active or future holds, blocks, reservations and unexpired floating memberships prevent hours changes.
 
 ### Add a branch
 
 Open an existing branch as Owner and select **Add branch** below Seats. Confirm the organization name, enter a distinct branch name and daily opening and closing times in IST, then choose 0–100 seats. Zero leaves inventory empty for custom labels. Other counts generate labels starting at A-001. Select **Create branch** to open the new workspace. If a connection drops, retry without editing to reuse the request key. If you already left the form, refresh the branch directory before trying again.
 
-Only the creating owner gets access. The local HTTP suite leaves a synthetic Test Annex with four seats and overnight hours in the demo database. The setup endpoint is enabled for local demo identity only. Account creation, initial organization registration, commercial branch limits and staff invitations are separate work.
+Only the creating owner gets access. The local HTTP suite leaves a synthetic Test Annex with four seats and overnight hours in the demo database. The setup endpoint is enabled for local demo identity only. Account creation, initial organization registration and commercial branch limits are separate work.
 
 ### Invite staff in the sandbox
 
@@ -80,6 +80,12 @@ For a fresh sandbox, set Central hours and add at least one seat before admittin
 As Owner, open Students → Memberships on a student row. Choose a future date, choose an available seat and review the seven daily sessions. Cancel leaves inventory unchanged. Confirm commits all seven sessions together. To inspect a linked membership, sign in as Student and open Central → My profile → My membership. Reception can read the branch history but cannot grant a free week.
 
 The free week is a local demo assumption. The fixed version costs ₹0, uses branch daily hours and starts between tomorrow and 358 days from today in Asia/Kolkata. End-exclusive is the first day without a new session. For overnight hours the last session ends on that day. A temporary hold blocks admission until it expires. This slice does not convert holds, invoice or process payments. History shows the latest 25 memberships.
+
+### Check floating access
+
+As Owner, select a student, plan and start date, then choose **Grant floating access**. Confirming the membership leaves seats available until someone books a session. Open **Session bookings** in membership history as the linked student or as branch staff. Choose a session start date and seat, then confirm. A conflict refreshes alternatives. Returning to that date shows the actual booking. Only one reserved seat per membership and session is allowed. The demo grants no capacity guarantee.
+
+The HTTP test creates TEST-FLOAT in Test Annex and persists an overnight booking. PostgreSQL tests separately exercise linked student access and competing reservations. Check-in requires a confirmed reservation and stores the seat used on that visit.
 
 ### Check attendance
 

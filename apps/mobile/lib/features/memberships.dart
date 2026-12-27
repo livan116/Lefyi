@@ -7,6 +7,7 @@ import 'seats.dart' show dateLabel;
 import 'student.dart';
 import 'workspace.dart';
 import 'plan_dialog.dart';
+import 'floating.dart';
 
 class MembershipsPage extends ConsumerStatefulWidget {
   const MembershipsPage(this.branch, this.student, {super.key});
@@ -53,7 +54,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     return '${label(date)} at $opens to ${label(last)} at $closes IST';
   }
 
-  Future<void> refresh({WeeklySeat? choice}) async {
+  Future<void> refresh({WeeklySeat? choice, bool floating = false}) async {
     if (!mounted) return;
     final api = ref.read(apiProvider);
     setState(() {
@@ -63,21 +64,23 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
       seats = null;
     });
     try {
-      if (choice != null) {
+      if (choice != null || floating) {
         final token = keys.putIfAbsent(
-          '$start/${choice.id}/${plan?.id}',
+          '$start/${choice?.id}/${plan?.id}',
           () => const Uuid().v4(),
         );
         try {
           final saved = await api.admit(
             branch,
             student.id,
-            choice.id,
+            choice?.id,
             start,
             token,
             planId: plan?.id,
           );
-          notice = 'Membership confirmed for seat ${saved.seat}.';
+          notice = floating
+              ? 'Floating access confirmed. Book each session separately.'
+              : 'Membership confirmed for seat ${saved.seat}.';
           day = null;
         } on DioException catch (e) {
           if (e.response?.statusCode != 409) rethrow;
@@ -114,7 +117,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         409 => 'Refresh the branch to check the current plan and hours.',
         429 => 'Try again in a minute.',
         _ =>
-          choice != null && notice == null
+          (choice != null || floating) && notice == null
               ? 'Admission unconfirmed. Refresh the history before retrying.'
               : 'Cannot refresh memberships. Check your connection.',
       };
@@ -180,14 +183,17 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     await refresh();
   }
 
-  Future<void> confirm(WeeklySeat seat) async {
+  Future<void> confirm(WeeklySeat? seat) async {
+    final allocation = seat == null
+        ? 'Floating access. Each session requires a separate booking, subject to availability.'
+        : 'Seat ${seat.label}';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
         title: const Text('Confirm admission?'),
         content: Text(
-          '${student.name} · ${student.code}\n${branch.name} · Seat ${seat.label}\n\n${period(day!, opens, closes, days)}\nDaily hours · $schedule\n\n$name · $days daily sessions · ₹0. No payment will be collected.',
+          '${student.name} · ${student.code}\n${branch.name} · $allocation\n\n${period(day!, opens, closes, days)}\nDaily hours · $schedule\n\n$name · $days daily sessions · ₹0. No payment will be collected.',
         ),
         actions: [
           TextButton(
@@ -201,7 +207,9 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         ],
       ),
     );
-    if (ok == true && mounted) await refresh(choice: seat);
+    if (ok == true && mounted) {
+      await refresh(choice: seat, floating: seat == null);
+    }
   }
 
   @override
@@ -263,7 +271,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                     else ...[
                       const SizedBox(height: 12),
                       Text(
-                        'Fixed seat · $days daily sessions · ₹0',
+                        '$days daily sessions · ₹0',
                         style: theme.textTheme.titleMedium,
                       ),
                       Text('$name · $schedule IST'),
@@ -290,6 +298,14 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                       if (seats != null) ...[
                         const SizedBox(height: 12),
                         Text(period(day!, opens, closes, days)),
+                        OutlinedButton(
+                          onPressed: busy ? null : () => confirm(null),
+                          child: const Text('Grant floating access'),
+                        ),
+                        const Text(
+                          'Floating seats are subject to availability.',
+                        ),
+                        const SizedBox(height: 12),
                         if (seats!.isEmpty)
                           const Text(
                             'No seat is available for the entire plan. Try a different date or add seats.',
@@ -323,7 +339,9 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Seat ${m.seat} · ${m.status}',
+                              m.floating
+                                  ? 'Floating access · ${m.status}'
+                                  : 'Seat ${m.seat} · ${m.status}',
                               style: theme.textTheme.titleLarge,
                             ),
                             Text(
@@ -338,6 +356,19 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                               'Daily · ${m.opens} – ${m.closes} · ${m.zone}',
                             ),
                             if (m.pricePaise == 0) Text('${m.planName} · ₹0'),
+                            if (m.floating)
+                              FilledButton.tonal(
+                                onPressed: busy
+                                    ? null
+                                    : () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              FloatingPage(branch, m),
+                                        ),
+                                      ),
+                                child: const Text('Session bookings'),
+                              ),
                           ],
                         ),
                       ),

@@ -340,10 +340,41 @@ class WorkspaceApi {
     );
   }
 
+  Future<SessionSeats> sessionSeats(
+    String branch,
+    String member,
+    String day, {
+    String? seat,
+    String? key,
+  }) async {
+    final path = 'me/branches/$branch/students/floating/$member/$day';
+    final options = _options;
+    if (key != null) options.headers!['Idempotency-Key'] = key;
+    final response = seat == null
+        ? await _dio.get<Map<String, dynamic>>(
+            path,
+            options: options,
+            cancelToken: _cancel,
+          )
+        : await _dio.post<Map<String, dynamic>>(
+            '$path/$seat',
+            options: options,
+            cancelToken: _cancel,
+          );
+    final data = response.data!;
+    return (
+      booked: data['booked'] as String?,
+      items: (data['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(WeeklySeat.new)
+          .toList(),
+    );
+  }
+
   Future<Membership> admit(
     Branch branch,
     String student,
-    String seat,
+    String? seat,
     String start,
     String key, {
     String? planId,

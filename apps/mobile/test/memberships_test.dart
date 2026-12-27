@@ -40,7 +40,7 @@ class AdmissionApi extends WorkspaceApi {
   Future<Membership> admit(
     Branch branch,
     String student,
-    String seat,
+    String? seat,
     String start,
     String key, {
     String? planId,
