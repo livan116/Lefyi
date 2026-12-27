@@ -5,6 +5,9 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { createHash, randomBytes } from "node:crypto";
+const fingerprint = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
 
 type Visit = {
   proposed: string | null;
@@ -15,15 +18,26 @@ type Visit = {
   seat: string;
   needsReview: boolean;
 };
-const projection = Prisma.sql`v.id,v.seat_used AS seat,
+const projection = Prisma.sql`v.id,v.seat_used AS seat,v.entry_method AS "entryMethod",
 to_char(v.checked_in AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedIn",
 to_char(v.checked_out AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedOut",
 to_char(c.proposed AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS proposed,c.decision,
 COALESCE(CASE WHEN c.decision='approved' THEN c.proposed END,v.checked_out,statement_timestamp())>v.scheduled_end AS "needsReview"`;
-type Action = { key: string; requestId: string; visit?: string };
+type Action = { key: string; requestId: string; visit?: string; code?: string };
 
 export class Attendance {
   constructor(private db: PrismaClient) {}
+  issue(actor: string, branch: string, student: string) {
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
+      const code = randomBytes(32).toString("base64url");
+      const [{ ok }] = await tx.$queryRaw<
+        { ok: boolean }[]
+      >`SELECT issue_checkin(${branch}::uuid,${student}::uuid,${fingerprint(code)}) AS ok`;
+      if (!ok) throw new ConflictException();
+      return { code, expiresIn: 60 };
+    });
+  }
   async correction(
     actor: string,
     branch: string,
@@ -112,9 +126,15 @@ export class Attendance {
           if (profile.archived) throw new ConflictException();
           const slot = await active();
           if (!slot) throw new ConflictException();
+          if (action.code) {
+            const [{ ok }] = await tx.$queryRaw<
+              { ok: boolean }[]
+            >`SELECT consume_checkin(${branch}::uuid,${student}::uuid,${slot.id}::uuid,${fingerprint(action.code)}) AS ok`;
+            if (!ok) throw new ConflictException();
+          }
           const n =
-            await tx.$executeRaw`INSERT INTO attendance_session(organization_id,branch_id,student_id,membership_id,reservation_id,scheduled_end,checkin_actor,checkin_key,checkin_request)
- SELECT ${org}::uuid,${branch}::uuid,${student}::uuid,${slot.membership}::uuid,id,ends,${actor},${key}::uuid,${requestId}::uuid FROM reservation
+            await tx.$executeRaw`INSERT INTO attendance_session(organization_id,branch_id,student_id,membership_id,reservation_id,scheduled_end,checkin_actor,checkin_key,checkin_request,entry_method)
+ SELECT ${org}::uuid,${branch}::uuid,${student}::uuid,${slot.membership}::uuid,id,ends,${actor},${key}::uuid,${requestId}::uuid,${action.code ? "qr" : "manual"} FROM reservation
  WHERE id=${slot.id}::uuid AND status='reserved' AND starts<=statement_timestamp() AND ends>statement_timestamp() ON CONFLICT DO NOTHING`;
           if (n !== 1) throw new ConflictException();
         }

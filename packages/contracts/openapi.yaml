@@ -520,6 +520,43 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Attendance'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/attendance/proof:
+    post:
+      operationId: issueCheckinProof
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+        - {$ref: '#/components/parameters/StudentId'}
+      responses:
+        '201':
+          description: Replaces any earlier proof for the linked student and current reservation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, expiresIn]
+                properties:
+                  code: {type: string, pattern: '^[a-zA-Z0-9_-]{43}$'}
+                  expiresIn: {type: integer, const: 60}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/attendance/scan:
+    post:
+      operationId: scanCheckinProof
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+        - {$ref: '#/components/parameters/StudentId'}
+        - {$ref: '#/components/parameters/RequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, pattern: '^[a-zA-Z0-9_-]{43}$'}
+      responses:
+        '200': {$ref: '#/components/responses/Attendance'}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/attendance/{visit}/correction:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -707,6 +744,7 @@ components:
                     checkedIn: {type: string, format: date-time}
                     checkedOut: {type: [string, 'null'], format: date-time}
                     needsReview: {type: boolean}
+                    entryMethod: {enum: [manual, qr]}
                     proposed: {type: [string, 'null'], format: date-time}
                     decision: {enum: [approved, rejected, null]}
     Student:

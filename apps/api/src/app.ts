@@ -193,6 +193,43 @@ class StudentController {
       student,
     );
   }
+  @Post(":student/attendance/proof")
+  async proof(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+  ) {
+    return this.attendance.issue(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+    );
+  }
+  @Post(":student/attendance/scan")
+  @HttpCode(200)
+  async scan(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Headers("idempotency-key") key: string,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    const requestKey = await uuid.transform(key, { type: "custom" });
+    const code = (body as { code?: unknown } | null)?.code;
+    if (
+      !requestKey ||
+      typeof code !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(code)
+    )
+      throw new BadRequestException();
+    return this.attendance.visit(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      { key: requestKey, requestId: res.get("X-Request-Id")!, code },
+    );
+  }
   @Post(":student/attendance/check-in")
   @HttpCode(200)
   async enter(

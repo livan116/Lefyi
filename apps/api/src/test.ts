@@ -514,6 +514,48 @@ test("isolated directory and persistent preference", async (t) => {
           );
         },
       );
+      await t.test(
+        "QR proof expires, rotates and can only check in once",
+        async () => {
+          const issue = (token = student) =>
+            http.post(url + "/proof").set("Authorization", token);
+          const scan = (code: string, key = randomUUID()) =>
+            http
+              .post(url + "/scan")
+              .set("Authorization", staff)
+              .set("Idempotency-Key", key)
+              .send({ code });
+          await issue(staff).expect(409);
+          const stale = (await issue().expect(201)).body.code;
+          await admin.query(
+            "UPDATE checkin_proof SET expires_at=now()-interval '1 second' WHERE student_id=$1",
+            [linked.id],
+          );
+          await scan(stale).expect(409);
+          const old = (await issue().expect(201)).body.code;
+          const code = (await issue().expect(201)).body.code;
+          assert.match(code, /^[A-Za-z0-9_-]{43}$/);
+          await scan(old).expect(409);
+          const keys = [randomUUID(), randomUUID()];
+          const race = await Promise.all(keys.map((k) => scan(code, k)));
+          assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+          const index = race.findIndex((r) => r.status === 200);
+          const latest = (await scan(code, keys[index]).expect(200)).body
+            .visits[0];
+          assert.equal(latest.entryMethod, "qr");
+          await issue().expect(409);
+          await http
+            .post(url + "/" + latest.id + "/check-out")
+            .set("Authorization", staff)
+            .set("Idempotency-Key", randomUUID())
+            .expect(200);
+          await scan(code).expect(409);
+          await assert.rejects(
+            store.db.$queryRaw`SELECT * FROM checkin_proof`,
+            /42501|permission denied/i,
+          );
+        },
+      );
     },
   );
   assert.equal((await get(await signIn("owner"))).body.selected, lake);

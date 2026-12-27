@@ -56,7 +56,9 @@ export async function local() {
     "-l",
     join(base, "postgres.log"),
     "-o",
-    "-h 127.0.0.1 -p " + port,
+    // The demo connects over loopback only. Distribution socket directories
+    // may be writable exclusively by the system PostgreSQL account.
+    "-h 127.0.0.1 -c unix_socket_directories= -p " + port,
     "start",
   );
   function stop() {
@@ -206,6 +208,17 @@ export async function local() {
       ).rows[0].installed
     ) {
       await admin.query(readFileSync("migrations/014_corrections.sql", "utf8"));
+    }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.checkin_proof') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(
+        readFileSync("migrations/015_checkin_proofs.sql", "utf8"),
+      );
     }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
