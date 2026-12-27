@@ -178,16 +178,46 @@ class StudentController {
       { key: requestKey, requestId: res.get("X-Request-Id")!, visit },
     );
   }
+  @Get("plans")
+  async plans(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+  ) {
+    return this.memberships.plans(
+      await this.auth.verify(bearer(header)),
+      branch,
+    );
+  }
+  @Post("plans")
+  async plan(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Body() body: unknown,
+    @Headers("idempotency-key") key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.memberships.createPlan(
+      await this.auth.verify(bearer(header)),
+      branch,
+      nonce,
+      res.get("X-Request-Id")!,
+      body,
+    );
+  }
   @Get("weekly-seats")
   async weeklySeats(
     @Headers("authorization") header: string,
     @Param("branch", uuid) branch: string,
     @Query("start") start: string,
+    @Query("planId") planId?: string,
   ) {
     return this.memberships.weeklySeats(
       await this.auth.verify(bearer(header)),
       branch,
       start,
+      planId,
     );
   }
   @Get(":student/memberships")

@@ -1,0 +1,127 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
+
+import 'workspace.dart';
+
+class PlanDialog extends ConsumerStatefulWidget {
+  const PlanDialog(this.branch, {super.key});
+  final Branch branch;
+  @override
+  ConsumerState<PlanDialog> createState() => _PlanState();
+}
+
+class _PlanState extends ConsumerState<PlanDialog> {
+  final form = GlobalKey<FormState>();
+  late final values = {
+    'name': '',
+    'days': '7',
+    'opens': widget.branch.opens!,
+    'closes': widget.branch.closes!,
+  };
+  String key = const Uuid().v4();
+  bool saving = false;
+  String? error;
+  Future<void> save() async {
+    if (saving || !form.currentState!.validate()) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      final plan = await ref.read(apiProvider).createPlan(widget.branch, {
+        ...values,
+        'days': int.parse(values['days']!),
+      }, key);
+      if (mounted) Navigator.pop(context, plan);
+    } on DioException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        saving = false;
+        error = switch (e.response?.statusCode) {
+          409 => 'Check the plan name and refresh the branch hours.',
+          422 => 'Choose a shift within the branch opening hours.',
+          400 => 'Check the plan name, duration and shift times.',
+          401 || 403 || 404 => 'Return to your workspace to refresh access.',
+          _ => 'Save unconfirmed. Retry with the same details.',
+        };
+      });
+    }
+  }
+
+  Widget field(String id, String label) => TextFormField(
+    enabled: !saving,
+    initialValue: values[id],
+    decoration: InputDecoration(labelText: label, errorMaxLines: 3),
+    keyboardType: switch (id) {
+      'name' => TextInputType.text,
+      'days' => TextInputType.number,
+      _ => TextInputType.datetime,
+    },
+    onChanged: (v) {
+      values[id] = v;
+      key = const Uuid().v4();
+    },
+    validator: (v) {
+      final text = v?.trim() ?? '';
+      if (id == 'name') {
+        return text.isEmpty || text.length > 60
+            ? 'Enter a name up to 60 characters.'
+            : null;
+      }
+      if (id == 'days') {
+        final n = int.tryParse(text, radix: 10) ?? 0;
+        return n < 1 || n > 365 ? 'Choose 1 to 365 days.' : null;
+      }
+      if (!RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(v ?? '')) {
+        return 'Use 24-hour time, e.g. 08:30.';
+      }
+      if (id == 'closes' && v == values['opens']) {
+        return 'Choose a different end time.';
+      }
+      return null;
+    },
+  );
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !saving,
+    child: AlertDialog(
+      scrollable: true,
+      title: const Text('New shift plan'),
+      content: Form(
+        key: form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${widget.branch.name} · ${widget.branch.schedule} IST'),
+            const Text('Fixed seat · Daily · ₹0'),
+            field('name', 'Plan name'),
+            field('days', 'Days'),
+            field('opens', 'Starts'),
+            field('closes', 'Ends'),
+            if (error != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: saving ? null : save,
+          child: const Text('Save plan'),
+        ),
+      ],
+    ),
+  );
+}

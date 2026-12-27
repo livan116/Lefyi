@@ -6,6 +6,33 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { parseHours } from "./hours";
+
+type Plan = {
+  id: string;
+  name: string;
+  days: number;
+  opens: string;
+  closes: string;
+};
+const planFields = Prisma.sql`id,name,days,to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes`;
+function planKey(value: unknown) {
+  if (value === undefined) return null;
+  if (
+    typeof value !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  )
+    throw new BadRequestException();
+  return value.toLowerCase();
+}
+function minutes(v: string) {
+  return Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
+}
+function span(start: string, end: string) {
+  return (minutes(end) - minutes(start) + 1440) % 1440;
+}
 
 type Access = {
   org: string;
@@ -13,6 +40,8 @@ type Access = {
   zone: string;
   version: number;
   configured: boolean;
+  opens: string;
+  closes: string;
 };
 type Membership = {
   id: string;
@@ -28,7 +57,7 @@ type Membership = {
   planVersion: string;
   pricePaise: number;
 };
-const columns = Prisma.sql`id,student_id AS "studentId",seat_id AS "seatId",seat_label AS seat,plan_version AS "planVersion",price_paise AS "pricePaise",
+const columns = Prisma.sql`id,student_id AS "studentId",seat_id AS "seatId",seat_label AS seat,plan_name AS "planName",plan_version AS "planVersion",price_paise AS "pricePaise",
  to_char(first_day,'YYYY-MM-DD') AS start,to_char(end_exclusive,'YYYY-MM-DD') AS "endExclusive",
  to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes,zone,
  CASE WHEN now() < ((first_day+opens) AT TIME ZONE zone) THEN 'scheduled'
@@ -48,7 +77,10 @@ function admissionInput(body: unknown) {
   if (
     !body ||
     typeof body !== "object" ||
-    Object.keys(body).sort().join(",") !== "branchVersion,seatId,start"
+    ![
+      "branchVersion,seatId,start",
+      "branchVersion,planId,seatId,start",
+    ].includes(Object.keys(body).sort().join(","))
   )
     throw new BadRequestException();
   const { branchVersion, seatId, start } = body as Record<string, unknown>;
@@ -63,7 +95,12 @@ function admissionInput(body: unknown) {
     !validDay(start)
   )
     throw new BadRequestException();
-  return { branchVersion, seatId: seatId.toLowerCase(), start };
+  return {
+    branchVersion,
+    seatId: seatId.toLowerCase(),
+    start,
+    planId: planKey((body as Record<string, unknown>).planId),
+  };
 }
 
 export class Memberships {
@@ -78,7 +115,7 @@ export class Memberships {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${branch}::uuid::text,0))`;
       const [access] = await tx.$queryRaw<
         Access[]
-      >`SELECT a.organization_id AS org,a.role,b.zone,b.version,b.opens IS NOT NULL AS configured
+      >`SELECT a.organization_id AS org,a.role,b.zone,b.version,b.opens IS NOT NULL AS configured,to_char(b.opens,'HH24:MI') AS opens,to_char(b.closes,'HH24:MI') AS closes
  FROM branch_access a JOIN branch b ON b.organization_id=a.organization_id AND b.id=a.branch_id
  WHERE a.branch_id=${branch}::uuid AND a.principal=${actor} AND a.revoked_at IS NULL`;
       if (!access) throw new NotFoundException();
@@ -86,21 +123,103 @@ export class Memberships {
     });
   }
 
-  weeklySeats(actor: string, branch: string, start: string) {
+  plans(actor: string, branch: string) {
+    return this.run(actor, branch, async (tx, s) => {
+      if (s.role === "student") throw new ForbiddenException();
+      return tx.$queryRaw<
+        Plan[]
+      >`SELECT ${planFields} FROM shift_plan WHERE branch_id=${branch}::uuid AND branch_version=${s.version} ORDER BY name LIMIT 100`;
+    });
+  }
+  createPlan(
+    actor: string,
+    branch: string,
+    key: string,
+    request: string,
+    body: unknown,
+  ) {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Object.keys(body).sort().join(",") !== "closes,days,name,opens,version"
+    )
+      throw new BadRequestException();
+    const { name, days, opens, closes, version } = body as Plan & {
+      version: number;
+    };
+    parseHours({ opens, closes, version });
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.length > 60 ||
+      /[\p{Cc}\p{Cs}]/u.test(name) ||
+      !Number.isInteger(days) ||
+      days < 1 ||
+      days > 365
+    )
+      throw new BadRequestException();
+    const label = name.trim().normalize("NFC");
+    return this.run(actor, branch, async (tx, s) => {
+      if (s.role !== "owner") throw new ForbiddenException();
+      if (!s.configured || s.version !== version) throw new ConflictException();
+      if (span(s.opens, opens) + span(opens, closes) > span(s.opens, s.closes))
+        throw new UnprocessableEntityException();
+      const [saved] = await tx.$queryRaw<
+        Plan[]
+      >`INSERT INTO shift_plan(organization_id,branch_id,name,days,opens,closes,branch_version,actor,request_key,request_id)
+      VALUES(${s.org}::uuid,${branch}::uuid,${label},${days}::integer,${opens}::time,${closes}::time,${version},${actor},${key}::uuid,${request}::uuid)
+      ON CONFLICT DO NOTHING RETURNING ${planFields}`;
+      if (saved) return saved;
+      const [prior] = await tx.$queryRaw<
+        Plan[]
+      >`SELECT ${planFields} FROM shift_plan WHERE branch_id=${branch}::uuid AND actor=${actor} AND request_key=${key}::uuid AND branch_version=${version}`;
+      if (
+        !prior ||
+        prior.name !== label ||
+        prior.days !== days ||
+        prior.opens !== opens ||
+        prior.closes !== closes
+      )
+        throw new ConflictException();
+      return prior;
+    });
+  }
+  private async resolve(
+    tx: Prisma.TransactionClient,
+    s: Access,
+    branch: string,
+    planId: string | null,
+  ) {
+    if (!planId)
+      return {
+        id: "pilot-week-v1",
+        name: "Pilot week",
+        days: 7,
+        opens: s.opens,
+        closes: s.closes,
+      };
+    const [plan] = await tx.$queryRaw<
+      Plan[]
+    >`SELECT ${planFields} FROM shift_plan WHERE id=${planId}::uuid AND branch_id=${branch}::uuid AND branch_version=${s.version}`;
+    if (!plan) throw new ConflictException();
+    return plan;
+  }
+  weeklySeats(actor: string, branch: string, start: string, planId?: string) {
     if (!validDay(start)) throw new BadRequestException();
     return this.run(actor, branch, async (tx, scope) => {
       if (scope.role !== "owner") throw new ForbiddenException();
       if (!scope.configured || scope.zone !== "Asia/Kolkata")
         throw new ConflictException();
+      const plan = await this.resolve(tx, scope, branch, planKey(planId));
       const [eligible] = await tx.$queryRaw<
         unknown[]
-      >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+358`;
+      >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+${366 - plan.days}::int`;
       if (!eligible) throw new UnprocessableEntityException();
       const items = await tx.$queryRaw<
         { id: string; label: string }[]
       >`WITH slots AS (
  SELECT tstzrange((${start}::date+i+opens) AT TIME ZONE zone,(${start}::date+i+(closes<opens)::int+closes) AT TIME ZONE zone,'[)') AS period
- FROM branch CROSS JOIN generate_series(0,6) dates(i) WHERE id=${branch}::uuid AND organization_id=${scope.org}::uuid)
+ FROM (SELECT ${plan.opens}::time AS opens,${plan.closes}::time AS closes,${scope.zone}::text AS zone) shift CROSS JOIN generate_series(0,${plan.days - 1}::int) dates(i))
  SELECT s.id,s.label FROM seat s WHERE s.branch_id=${branch}::uuid AND s.organization_id=${scope.org}::uuid
  AND NOT EXISTS(SELECT FROM reservation r JOIN slots ON tstzrange(r.starts,r.ends,'[)') && slots.period WHERE r.seat_id=s.id AND r.status IN ('hold','reserved','blocked')
  AND (r.status<>'hold' OR r.expires_at>clock_timestamp()))
@@ -128,7 +247,7 @@ export class Memberships {
     requestId: string,
     body: unknown,
   ) {
-    const { start, seatId, branchVersion } = admissionInput(body);
+    const { start, seatId, branchVersion, planId } = admissionInput(body);
     return this.run(actor, branch, async (tx, scope) => {
       const { org } = scope;
       if (scope.role !== "owner") throw new ForbiddenException();
@@ -144,7 +263,8 @@ export class Memberships {
         if (
           prior.studentId !== student.toLowerCase() ||
           prior.seatId !== seatId ||
-          prior.start !== start
+          prior.start !== start ||
+          prior.planVersion !== (planId ?? "pilot-week-v1")
         )
           throw new ConflictException();
         return prior;
@@ -160,14 +280,15 @@ export class Memberships {
         { label: string }[]
       >`SELECT label FROM seat WHERE id=${seatId}::uuid AND organization_id=${org}::uuid AND branch_id=${branch}::uuid`;
       if (!seat) throw new NotFoundException();
+      const plan = await this.resolve(tx, scope, branch, planId);
       const [eligible] = await tx.$queryRaw<
         unknown[]
-      >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+358`;
+      >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+${366 - plan.days}::int`;
       if (!eligible) throw new UnprocessableEntityException();
       const [saved] = await tx.$queryRaw<
         Membership[]
-      >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id)
- SELECT organization_id,id,${student}::uuid,${seatId}::uuid,${seat.label},'pilot-week-v1',0,${start}::date,${start}::date+7,opens,closes,zone,${actor},${key}::uuid,${requestId}::uuid
+      >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id,plan_id,plan_name)
+ SELECT organization_id,id,${student}::uuid,${seatId}::uuid,${seat.label},${plan.id},0,${start}::date,${start}::date+${plan.days}::int,${plan.opens}::time,${plan.closes}::time,zone,${actor},${key}::uuid,${requestId}::uuid,${planId}::uuid,${plan.name}
  FROM branch WHERE id=${branch}::uuid AND organization_id=${org}::uuid
  ON CONFLICT DO NOTHING RETURNING ${columns}`;
       if (!saved) throw new ConflictException();
@@ -176,9 +297,9 @@ export class Memberships {
         await tx.$executeRaw`INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends,status,expires_at,membership_id)
  SELECT organization_id,branch_id,seat_id,actor,gen_random_uuid(),(first_day+i+opens) AT TIME ZONE zone,
  (first_day+i+(closes<opens)::int+closes) AT TIME ZONE zone,'reserved',NULL,id
- FROM fixed_membership CROSS JOIN generate_series(0,6) AS dates(i)
+ FROM fixed_membership CROSS JOIN generate_series(0,${plan.days - 1}::int) AS dates(i)
  WHERE id=${saved.id}::uuid ORDER BY i ON CONFLICT DO NOTHING`;
-      if (count !== 7) throw new ConflictException();
+      if (count !== plan.days) throw new ConflictException();
       return saved;
     });
   }

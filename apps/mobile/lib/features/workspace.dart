@@ -291,10 +291,42 @@ class WorkspaceApi {
         .toList(growable: false);
   }
 
-  Future<WeeklySeats> weeklySeats(String branch, String start) async {
+  Future<List<ShiftPlan>> plans(String branch) async {
+    final response = await _dio.get<List<dynamic>>(
+      'me/branches/$branch/students/plans',
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return response.data!
+        .cast<Map<String, dynamic>>()
+        .map(ShiftPlan.new)
+        .toList();
+  }
+
+  Future<ShiftPlan> createPlan(
+    Branch branch,
+    Map<String, Object> body,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/${branch.id}/students/plans',
+      options: options,
+      data: {...body, 'version': branch.version},
+      cancelToken: _cancel,
+    );
+    return ShiftPlan(response.data!);
+  }
+
+  Future<WeeklySeats> weeklySeats(
+    String branch,
+    String start, {
+    String? planId,
+  }) async {
     final r = await _dio.get<Map<String, dynamic>>(
       'me/branches/$branch/students/weekly-seats',
-      queryParameters: {'start': start},
+      queryParameters: {'start': start, 'planId': ?planId},
       options: _options,
       cancelToken: _cancel,
     );
@@ -313,15 +345,21 @@ class WorkspaceApi {
     String student,
     String seat,
     String start,
-    String key,
-  ) async {
+    String key, {
+    String? planId,
+  }) async {
     final options = _options;
     options.headers!['Idempotency-Key'] = key;
     final response = await _dio.post<Map<String, dynamic>>(
       'me/branches/${branch.id}/students/$student/memberships',
       options: options,
       cancelToken: _cancel,
-      data: {'seatId': seat, 'start': start, 'branchVersion': branch.version},
+      data: {
+        'seatId': seat,
+        'start': start,
+        'branchVersion': branch.version,
+        'planId': ?planId,
+      },
     );
     return Membership(response.data!);
   }

@@ -67,6 +67,12 @@ Use only fictional data. In Central, choose Staff → Students → Add student. 
 
 Sign in as Owner and select Central to see the persisted changes. In Lakeside the records are separate. Student → Central → My profile shows only DEMO-001. The same account at Lotus sees an unlinked state. The local HTTP test also creates TEST-RECEPTION in Central. Profile creation does not grant a seat, collect fees or activate membership.
 
+### Set up daily shift plans
+
+In a configured branch, open Students → Memberships on a student as Owner. New shift plan saves a name, a daily window within branch hours and a duration of 1–365 consecutive days. Choose plan switches between saved plans and the default pilot week. An overnight shift uses the date on which its session starts. The last session must start within the next 365 days. All current pilot plans are complimentary.
+
+Plans are immutable and scoped to a branch schedule version. Changing the opening hours retires earlier versions from new admissions. Existing memberships retain their plan name, hours and dates. For an adjacent renewal, choose the first date after the previous plan's final session start. A separate admission confirmation is required.
+
 ### Check fixed-seat admissions
 
 For a fresh sandbox, set Central hours and add at least one seat before admitting a student. The HTTP integration tests configure Central if unset and use PILOT-01 for a complimentary membership for DEMO-001. They leave the membership in the local database. Existing future sessions prevent changes to branch hours.

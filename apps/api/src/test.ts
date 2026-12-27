@@ -524,6 +524,84 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await t.test(
+    "named shift plans enforce opening windows and reserve every day",
+    async () => {
+      const root = path + "/" + branches[0].id + "/students";
+      const url = root + "/plans";
+      const key = randomUUID();
+      const version = (await get(owner)).body.branches[0].version;
+      const plan = {
+        name: "Night",
+        days: 3,
+        opens: "23:30",
+        closes: "02:00",
+        version,
+      };
+      const create = (token: string, body = plan) =>
+        http
+          .post(url)
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(body);
+      await create(staff).expect(403);
+      await create(student).expect(403);
+      await create(owner, { ...plan, closes: "07:00" }).expect(422);
+      await create(owner, { ...plan, days: 366 }).expect(400);
+      const saved = (await create(owner).expect(201)).body;
+      assert.deepEqual((await create(owner).expect(201)).body, saved);
+      await create(owner, { ...plan, days: 5 }).expect(409);
+      assert.deepEqual(
+        (await http.get(url).set("Authorization", staff).expect(200)).body,
+        [saved],
+      );
+      const date = (n: number) =>
+        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const start = date(100);
+      const options = (planId: string) =>
+        http
+          .get(root + "/weekly-seats")
+          .query({ start, planId })
+          .set("Authorization", owner);
+      await options(randomUUID()).expect(409);
+      const seats = (await options(saved.id).expect(200)).body.items;
+      const profile = (
+        await http
+          .get(root + "/mine")
+          .set("Authorization", student)
+          .expect(200)
+      ).body.profile;
+      const book = (start: string) =>
+        http
+          .post(root + "/" + profile.id + "/memberships")
+          .set("Authorization", owner)
+          .set("Idempotency-Key", randomUUID())
+          .send({
+            planId: saved.id,
+            start,
+            seatId: seats[0].id,
+            branchVersion: version,
+          });
+      const record = (await book(start).expect(201)).body;
+      assert.equal(record.planName, "Night");
+      assert.equal(record.endExclusive, date(103));
+      const slots = await admin.query(
+        "SELECT starts,ends FROM reservation WHERE membership_id=$1 ORDER BY starts",
+        [record.id],
+      );
+      assert.equal(slots.rowCount, 3);
+      assert.equal(
+        slots.rows[2].ends.toISOString(),
+        date(102) + "T20:30:00.000Z",
+      );
+      assert.equal(
+        (await options(saved.id)).body.items.length,
+        seats.length - 1,
+      );
+      await book(date(102)).expect(409);
+      await book(date(103)).expect(201);
+    },
+  );
+  await t.test(
     "owner provisions exactly one isolated branch and seat inventory",
     async () => {
       const org = branches[0].organizationId;

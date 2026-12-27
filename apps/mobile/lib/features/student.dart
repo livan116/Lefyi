@@ -29,6 +29,19 @@ class Visit {
 
 typedef AttendanceRecord = ({List<Visit> visits, String? eligibleSeat});
 
+class ShiftPlan {
+  ShiftPlan(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      name = data['name'] as String,
+      days = data['days'] as int,
+      opens = data['opens'] as String,
+      closes = data['closes'] as String;
+  final String id, name, opens, closes;
+  final int days;
+  String get schedule =>
+      '$opens – $closes${opens.compareTo(closes) > 0 ? ' next day' : ''}';
+}
+
 class Membership {
   Membership(Map<String, dynamic> data)
     : id = data['id'] as String,
@@ -39,7 +52,13 @@ class Membership {
       closes = data['closes'] as String,
       status = data['status'] as String,
       zone = data['zone'] as String,
+      planName = data['planName'] as String? ?? 'Pilot week',
       pricePaise = data['pricePaise'] as int;
+  final String planName;
+  int get days =>
+      DateTime.parse('${endExclusive}T00:00Z')
+          .difference(DateTime.parse('${start}T00:00Z'))
+          .inDays;
   final String id, seat, start, endExclusive, opens, closes, status, zone;
   final int pricePaise;
 }

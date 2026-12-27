@@ -11,8 +11,26 @@ class AdmissionApi extends WorkspaceApi {
   @override
   Future<List<Membership>> memberships(String branch, String student) async =>
       history.toList();
+  final catalog = <ShiftPlan>[];
   @override
-  Future<WeeklySeats> weeklySeats(String branch, String start) async => (
+  Future<List<ShiftPlan>> plans(String branch) async => catalog;
+  @override
+  Future<ShiftPlan> createPlan(
+    Branch branch,
+    Map<String, Object> body,
+    String key,
+  ) async {
+    final plan = ShiftPlan({...body, 'id': 'evening'});
+    catalog.add(plan);
+    return plan;
+  }
+
+  @override
+  Future<WeeklySeats> weeklySeats(
+    String branch,
+    String start, {
+    String? planId,
+  }) async => (
     branchVersion: 1,
     items: [
       WeeklySeat({'id': 'a', 'label': 'A1'}),
@@ -24,8 +42,9 @@ class AdmissionApi extends WorkspaceApi {
     String student,
     String seat,
     String start,
-    String key,
-  ) async {
+    String key, {
+    String? planId,
+  }) async {
     final m = Membership({
       'id': 'm',
       'seat': 'A1',
@@ -83,6 +102,29 @@ void main() {
     await open(tester, 'student');
     expect(find.text('Choose start date'), findsNothing);
     expect(find.text('No memberships yet.'), findsOneWidget);
+  });
+  testWidgets('owner creates and selects a custom shift plan', (tester) async {
+    final api = await open(tester, 'owner');
+    Future<void> tap(String text) async {
+      final finder = find.text(text);
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('New shift plan');
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'Evening');
+    await tester.enterText(fields.at(1), '0');
+    await tap('Save plan');
+    expect(api.catalog, isEmpty);
+    await tester.enterText(fields.at(1), '3');
+    await tester.enterText(fields.at(2), '21:30');
+    await tap('Save plan');
+    expect(api.catalog.single.days, 3);
+    expect(find.textContaining('3 daily sessions'), findsOneWidget);
+    expect(find.textContaining('Evening · 21:30'), findsOneWidget);
   });
   testWidgets('owner reviews and confirms a seven-night admission', (
     tester,

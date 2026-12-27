@@ -26,6 +26,20 @@ void main() {
     final branch = (await api.load(null)).branches
         .singleWhere((b) => b.id == id);
     expect(branch.schedule, '18:00 – 05:00 next day');
+    const planKey = 'b0a333e6-9b36-4e56-b39b-57255b75950d';
+    final plan = await api.createPlan(branch, {
+      'name': 'Annex evenings',
+      'opens': '19:30',
+      'closes': '00:30',
+      'days': 3,
+    }, planKey);
+    expect((await api.plans(id)).singleWhere((p) => p.id == plan.id).days, 3);
+    final day = DateTime.now()
+        .toUtc()
+        .add(const Duration(days: 22))
+        .toIso8601String()
+        .substring(0, 10);
+    expect((await api.weeklySeats(id, day, planId: plan.id)).items, isNotEmpty);
     final window = serviceWindow(
       DateTime.now().toUtc().add(const Duration(days: 4)),
       '22:00',

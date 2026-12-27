@@ -323,16 +323,56 @@ paths:
                       - {$ref: '#/components/schemas/Student'}
                       - {type: 'null'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/plans:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: listShiftPlans
+      responses:
+        '200':
+          description: Current branch schedule plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ShiftPlan'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createShiftPlan
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, opens, closes, days, version]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 60}
+                opens: {type: string}
+                closes: {type: string}
+                days: {type: integer, minimum: 1, maximum: 365}
+                version: {type: integer, minimum: 1}
+      responses:
+        '201':
+          description: Immutable shift plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShiftPlan'}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/weekly-seats:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
     get:
       operationId: availablePilotSeats
       parameters:
+        - {name: planId, in: query, schema: {type: string, format: uuid}}
         - {name: start, in: query, required: true, schema: {type: string, format: date}}
       responses:
         '200':
-          description: Owner preview, up to 100 seats available for all seven sessions
+          description: Owner preview, up to 100 seats available for the entire plan
           content:
             application/json:
               schema:
@@ -374,6 +414,7 @@ paths:
               additionalProperties: false
               required: [branchVersion, start, seatId]
               properties:
+                planId: {type: string, format: uuid}
                 branchVersion: {type: integer, minimum: 1}
                 start: {type: string, format: date}
                 seatId: {type: string, format: uuid}
@@ -421,6 +462,15 @@ components:
     RequestKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
     Branch: {name: branch, in: path, required: true, schema: {type: string, format: uuid}}
   schemas:
+    ShiftPlan:
+      type: object
+      required: [id, name, opens, closes, days]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        opens: {type: string}
+        closes: {type: string}
+        days: {type: integer, minimum: 1, maximum: 365}
     FixedWeek:
       type: object
       required: [id, studentId, seatId, seat, planVersion, pricePaise, start, endExclusive, opens, closes, zone, status]
@@ -429,7 +479,8 @@ components:
         studentId: {type: string, format: uuid}
         seatId: {type: string, format: uuid}
         seat: {type: string}
-        planVersion: {type: string, const: pilot-week-v1}
+        planVersion: {type: string}
+        planName: {type: string}
         pricePaise: {type: integer, const: 0}
         start: {type: string, format: date}
         endExclusive: {type: string, format: date, description: First date with no new session}

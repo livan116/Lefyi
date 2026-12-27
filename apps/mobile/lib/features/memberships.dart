@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'seats.dart' show dateLabel;
 import 'student.dart';
 import 'workspace.dart';
+import 'plan_dialog.dart';
 
 class MembershipsPage extends ConsumerStatefulWidget {
   const MembershipsPage(this.branch, this.student, {super.key});
@@ -24,6 +25,13 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
   );
   final keys = <String, String>{};
   List<Membership> history = [];
+  List<ShiftPlan> plans = [];
+  ShiftPlan? plan;
+  String get opens => plan?.opens ?? branch.opens!;
+  String get closes => plan?.closes ?? branch.closes!;
+  int get days => plan?.days ?? 7;
+  String get name => plan?.name ?? 'Pilot week';
+  String get schedule => plan?.schedule ?? branch.schedule;
   List<WeeklySeat>? seats;
   DateTime? day;
   String? notice, error;
@@ -37,9 +45,11 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
 
   String label(DateTime date) =>
       '${MaterialLocalizations.of(context).formatMediumDate(date)}, ${date.year}';
-  String period(DateTime first, String opens, String closes) {
+  String period(DateTime first, String opens, String closes, int count) {
     final date = DateTime.utc(first.year, first.month, first.day);
-    final last = date.add(Duration(days: opens.compareTo(closes) > 0 ? 7 : 6));
+    final last = date.add(
+      Duration(days: opens.compareTo(closes) > 0 ? count : count - 1),
+    );
     return '${label(date)} at $opens to ${label(last)} at $closes IST';
   }
 
@@ -55,7 +65,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     try {
       if (choice != null) {
         final token = keys.putIfAbsent(
-          '$start/${choice.id}',
+          '$start/${choice.id}/${plan?.id}',
           () => const Uuid().v4(),
         );
         try {
@@ -65,6 +75,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
             choice.id,
             start,
             token,
+            planId: plan?.id,
           );
           notice = 'Membership confirmed for seat ${saved.seat}.';
           day = null;
@@ -75,8 +86,19 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
       }
       if (!mounted) return;
       history = await api.memberships(branch.id, student.id);
+      if (owner && mounted) {
+        plans = await api.plans(branch.id);
+        if (plan != null && !plans.any((p) => p.id == plan!.id)) {
+          stale = true;
+          return;
+        }
+      }
       if (day != null && mounted) {
-        final options = await api.weeklySeats(branch.id, start);
+        final options = await api.weeklySeats(
+          branch.id,
+          start,
+          planId: plan?.id,
+        );
         stale = options.branchVersion != branch.version;
         if (!stale) seats = options.items;
       }
@@ -88,7 +110,8 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         return;
       }
       error = switch (status) {
-        422 => 'Select a future date within the next 358 days.',
+        422 => 'Choose a start date that fits the plan in the next year.',
+        409 => 'Refresh the branch to check the current plan and hours.',
         429 => 'Try again in a minute.',
         _ =>
           choice != null && notice == null
@@ -104,12 +127,53 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     }
   }
 
+  Future<void> choosePlan() async {
+    final id = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Choose plan'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: Text('Pilot week · ${branch.schedule}'),
+          ),
+          for (final p in plans)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, p.id),
+              child: Text('${p.name} · ${p.days} days\n${p.schedule}'),
+            ),
+        ],
+      ),
+    );
+    if (mounted && id != null) {
+      setState(() {
+        plan = plans.where((p) => p.id == id).firstOrNull;
+        day = null;
+        seats = null;
+        error = null;
+        notice = null;
+      });
+    }
+  }
+
+  Future<void> createPlan() async {
+    final result = await showDialog<ShiftPlan>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PlanDialog(branch),
+    );
+    if (!mounted || result == null) return;
+    plan = result;
+    day = null;
+    await refresh();
+  }
+
   Future<void> chooseDate() async {
     final result = await showDatePicker(
       context: context,
       initialDate: day ?? today.add(const Duration(days: 1)),
       firstDate: today.add(const Duration(days: 1)),
-      lastDate: today.add(const Duration(days: 358)),
+      lastDate: today.add(Duration(days: 366 - days)),
     );
     if (result == null || !mounted) return;
     day = result;
@@ -123,7 +187,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         scrollable: true,
         title: const Text('Confirm admission?'),
         content: Text(
-          '${student.name} · ${student.code}\n${branch.name} · Seat ${seat.label}\n\n${period(day!, branch.opens!, branch.closes!)}\nDaily hours · ${branch.schedule}\n\nThis reserves seven daily sessions. The pilot week is free (₹0). No payment will be collected.',
+          '${student.name} · ${student.code}\n${branch.name} · Seat ${seat.label}\n\n${period(day!, opens, closes, days)}\nDaily hours · $schedule\n\n$name · $days daily sessions · ₹0. No payment will be collected.',
         ),
         actions: [
           TextButton(
@@ -199,10 +263,22 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                     else ...[
                       const SizedBox(height: 12),
                       Text(
-                        'Fixed seat · 7 daily sessions · ₹0',
+                        'Fixed seat · $days daily sessions · ₹0',
                         style: theme.textTheme.titleMedium,
                       ),
-                      Text('Pilot week · ${branch.schedule} IST'),
+                      Text('$name · $schedule IST'),
+                      Wrap(
+                        children: [
+                          TextButton(
+                            onPressed: busy ? null : choosePlan,
+                            child: const Text('Choose plan'),
+                          ),
+                          TextButton(
+                            onPressed: busy ? null : createPlan,
+                            child: const Text('New shift plan'),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 12),
                       FilledButton.icon(
                         onPressed: busy ? null : chooseDate,
@@ -213,10 +289,10 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                       ),
                       if (seats != null) ...[
                         const SizedBox(height: 12),
-                        Text(period(day!, branch.opens!, branch.closes!)),
+                        Text(period(day!, opens, closes, days)),
                         if (seats!.isEmpty)
                           const Text(
-                            'No seats available for all seven sessions. Try a different date or add seats.',
+                            'No seat is available for the entire plan. Try a different date or add seats.',
                           )
                         else ...[
                           const Text('Choose a seat to review admission'),
@@ -255,13 +331,13 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                                 DateTime.parse(m.start),
                                 m.opens,
                                 m.closes,
+                                m.days,
                               ),
                             ),
                             Text(
                               'Daily · ${m.opens} – ${m.closes} · ${m.zone}',
                             ),
-                            if (m.pricePaise == 0)
-                              const Text('Pilot week · ₹0'),
+                            if (m.pricePaise == 0) Text('${m.planName} · ₹0'),
                           ],
                         ),
                       ),
