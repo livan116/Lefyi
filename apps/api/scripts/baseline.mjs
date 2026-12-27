@@ -23,9 +23,8 @@ async function measure(label, path, validate) {
 }
 try {
   let id;
-  await measure("Directory (2 grants)", "me/branches", ({ branches }) => {
-    assert.equal(branches.length, 2);
-    id = branches[0].id;
+  await measure("Directory", "me/branches", ({ branches }) => {
+    id = branches.find((branch) => branch.name === "Central").id;
   });
   await measure("Branch dashboard", `me/branches/${id}/dashboard`, (data) => {
     for (const field of ["seats", "reserved", "present", "entries", "active"]) {

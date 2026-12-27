@@ -523,6 +523,77 @@ test("isolated directory and persistent preference", async (t) => {
       );
     },
   );
+  await t.test(
+    "owner provisions exactly one isolated branch and seat inventory",
+    async () => {
+      const org = branches[0].organizationId;
+      const setup = {
+        name: "  North  Park ",
+        opens: "19:00",
+        closes: "06:00",
+        seats: 3,
+      };
+      const key = randomUUID();
+      const create = (
+        token = owner,
+        body: object = setup,
+        nonce = key,
+        tenant = org,
+      ) =>
+        http
+          .post("/api/v1/me/organizations/" + tenant + "/branches")
+          .set("Authorization", token)
+          .set("Idempotency-Key", nonce)
+          .send(body);
+      await create(staff).expect(404);
+      await create(student).expect(404);
+      await create(owner, setup, key, other.organizationId).expect(404);
+      for (const edit of [
+        { name: " " },
+        { seats: 101 },
+        { closes: setup.opens },
+        { role: "owner" },
+      ])
+        await create(owner, { ...setup, ...edit }).expect(400);
+      const [a, b] = await Promise.all([
+        create().expect(201),
+        create().expect(201),
+      ]);
+      assert.equal(a.body.id, b.body.id);
+      const id = a.body.id;
+      await create(owner, { ...setup, seats: 1 }).expect(409);
+      await create(
+        owner,
+        { ...setup, name: "north park" },
+        randomUUID(),
+      ).expect(409);
+      const selected = (await choose(owner, id).expect(200)).body;
+      assert.equal(selected.selected, id);
+      const branch = selected.branches.find((x: { id: string }) => x.id === id);
+      assert.equal(branch.name, "North Park");
+      assert.equal(branch.closes, "06:00");
+      assert.equal((await store.dashboard("demo:owner", id)).seats, 3);
+      await choose(staff, id).expect(404);
+      await choose(student, id).expect(404);
+      assert.equal(
+        (
+          await admin.query("SELECT * FROM branch_setup WHERE branch_id=$1", [
+            id,
+          ])
+        ).rowCount,
+        1,
+      );
+      await assert.rejects(
+        store.db.$executeRaw`DELETE FROM branch_setup`,
+        /42501|permission denied/i,
+      );
+      await admin.query(
+        "UPDATE branch_access SET revoked_at=now() WHERE branch_id=$1",
+        [id],
+      );
+      await create().expect(404);
+    },
+  );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
 });

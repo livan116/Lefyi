@@ -8,6 +8,7 @@ import '../features/hours.dart';
 import '../features/seats.dart';
 import '../features/students.dart';
 import '../features/dashboard.dart';
+import '../features/branch_setup.dart';
 
 ThemeData theme(bool dark) {
   final scheme =
@@ -177,6 +178,20 @@ class Shell extends ConsumerWidget {
                 onPressed: () => openPage(SeatsPage(branch)),
                 icon: const Icon(Icons.event_seat_outlined),
                 label: const Text('Seats'),
+              ),
+            if (branch.role == 'owner')
+              TextButton.icon(
+                icon: const Icon(Icons.add_business_outlined),
+                label: const Text('Add branch'),
+                onPressed: () async {
+                  final id = await Navigator.push<String>(
+                    context,
+                    MaterialPageRoute(builder: (_) => BranchSetup(branch)),
+                  );
+                  if (context.mounted && id != null) {
+                    await session.open(branch: id);
+                  }
+                },
               ),
           ] else ...[
             Text(

@@ -9,6 +9,7 @@ class Branch {
     : id = data['id'] as String,
       name = data['name'] as String,
       organization = data['organization'] as String,
+      organizationId = data['organizationId'] as String,
       role = data['role'] as String,
       opens = data['opens'] as String?,
       closes = data['closes'] as String?,
@@ -19,7 +20,7 @@ class Branch {
   String get schedule => opens == null || closes == null
       ? 'Hours not set'
       : '$opens – $closes${opens!.compareTo(closes!) > 0 ? " next day" : ""}';
-  final String id, name, organization, role, zone;
+  final String id, name, organization, organizationId, role, zone;
 }
 
 class Directory {
@@ -91,6 +92,22 @@ class WorkspaceApi {
             cancelToken: _cancel,
           );
     return Directory(response.data!);
+  }
+
+  Future<String> createBranch(
+    String org,
+    Map<String, Object> body,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/organizations/$org/branches',
+      data: body,
+      options: options,
+      cancelToken: _cancel,
+    );
+    return response.data!['id'] as String;
   }
 
   Future<void> saveHours(Branch branch, String opens, String closes) async {

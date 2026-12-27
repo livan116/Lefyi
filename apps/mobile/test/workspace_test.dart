@@ -20,6 +20,25 @@ class TestApi extends WorkspaceApi {
     'entries': 12,
   });
   String role = 'staff';
+  final keys = <String>[];
+  @override
+  Future<String> createBranch(
+    String org,
+    Map<String, Object> body,
+    String key,
+  ) async {
+    expect(org, 'org');
+    expect(body, {
+      'name': 'North',
+      'opens': '20:00',
+      'closes': '06:00',
+      'seats': 5,
+    });
+    keys.add(key);
+    if (keys.length == 1) throw DioException(requestOptions: RequestOptions());
+    return 'new-id';
+  }
+
   String? selected, opens, closes;
   @override
   Future<void> saveHours(Branch branch, String start, String end) async {
@@ -51,6 +70,7 @@ class TestApi extends WorkspaceApi {
               {
                 'name': 'Central',
                 'id': 'a',
+                'organizationId': 'org',
                 'organization': 'Banyan',
                 'role': role,
                 'opens': opens,
@@ -64,6 +84,45 @@ class TestApi extends WorkspaceApi {
 }
 
 void main() {
+  testWidgets(
+    'branch setup validates fields and safely retries an uncertain response',
+    (tester) async {
+      final api = TestApi()..selected = 'a';
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWithValue(api)],
+          child: const Lefyi(),
+        ),
+      );
+      Future<void> tap(String label) async {
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Owner');
+      await tester.scrollUntilVisible(find.text('Add branch'), 180);
+      await tap('Add branch');
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(3), '101');
+      await tap('Create branch');
+      expect(find.text('Choose 0 to 100 seats.'), findsOneWidget);
+      expect(api.keys, isEmpty);
+      for (final (index, value) in ['North', '20:00', '06:00', '5'].indexed) {
+        await tester.enterText(fields.at(index), value);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Closes the following day.'), findsOneWidget);
+      await tap('Create branch');
+      expect(find.textContaining('Creation unconfirmed'), findsOneWidget);
+      await tap('Create branch');
+      expect(api.keys.length, 2);
+      expect(api.keys.first, api.keys.last);
+      expect(api.selected, 'new-id');
+    },
+  );
   testWidgets('owner validates overnight hours and sees saved schedule', (
     tester,
   ) async {

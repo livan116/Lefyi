@@ -53,6 +53,7 @@ void main() {
       'id': 'b',
       'name': 'Central',
       'role': role,
+      'organizationId': 'org',
       'organization': 'Test',
       'zone': 'Asia/Kolkata',
       'opens': '20:00',

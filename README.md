@@ -43,7 +43,13 @@ Choose Owner and switch between Central and Lakeside. Sign out and sign back in 
 
 Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. Closing earlier than opening means the following day in the displayed branch time zone. Equal values are rejected. Saving updates the version and writes an audit event in the same transaction. Other users see the saved hours after refreshing. A stale edit requires refreshing before saving again. The local HTTP test sets Lakeside to the example hours and selects it for Owner.
 
-The local runner applies migrations 002 through 006 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Future active holds, blocks or reservations prevent hours changes.
+The local runner applies migrations 002 through 007 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Future active holds, blocks or reservations prevent hours changes.
+
+### Add a branch
+
+Open an existing branch as Owner and select **Add branch** below Seats. Confirm the organization name, enter a distinct branch name and daily opening and closing times in IST, then choose 0–100 seats. Zero leaves inventory empty for custom labels. Other counts generate labels starting at A-001. Select **Create branch** to open the new workspace. If a connection drops, retry without editing to reuse the request key. If you already left the form, refresh the branch directory before trying again.
+
+Only the creating owner gets access. The local HTTP suite leaves a synthetic Test Annex with four seats and overnight hours in the demo database. The setup endpoint is enabled for local demo identity only. Account creation, initial organization registration, commercial branch limits and staff invitations are separate work.
 
 ### Check branch totals
 

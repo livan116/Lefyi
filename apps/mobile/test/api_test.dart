@@ -4,6 +4,40 @@ import 'package:lefyi/features/seats.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
+  test('owner creates an overnight branch and reopens its inventory', () async {
+    final api = WorkspaceApi(endpoint);
+    addTearDown(api.dispose);
+    await api.login('owner');
+    final directory = await api.load(null);
+    final org = directory.branches
+        .firstWhere((b) => b.name == 'Central')
+        .organizationId;
+    const body = {
+      'name': 'Test Annex',
+      'opens': '18:00',
+      'closes': '05:00',
+      'seats': 4,
+    };
+    const key = 'a6471803-ef2f-4733-8d2a-e8935f822ecb';
+    final id = await api.createBranch(org, body, key);
+    expect(await api.createBranch(org, body, key), id);
+    await api.logout();
+    await api.login('owner');
+    final branch = (await api.load(null)).branches
+        .singleWhere((b) => b.id == id);
+    expect(branch.schedule, '18:00 – 05:00 next day');
+    final window = serviceWindow(
+      DateTime.now().toUtc().add(const Duration(days: 4)),
+      '22:00',
+      '01:00',
+    );
+    final labels = (await api.seats(id, window)).map((s) => s.label);
+    expect(labels, containsAll(['A-001', 'A-002', 'A-003', 'A-004']));
+    await api.logout();
+    await api.login('staff');
+    expect((await api.load(null)).branches.any((b) => b.id == id), isFalse);
+    await api.logout();
+  }, skip: endpoint.isEmpty ? 'Requires the local demo API' : false);
   test('owner admits a linked student and the student reads the same seven-day allocation', () async {
     final api = WorkspaceApi(endpoint);
     addTearDown(api.dispose);
@@ -98,12 +132,11 @@ void main() {
       addTearDown(api.dispose);
       await api.login('owner');
       final first = await api.load(null);
-      expect(first.branches.length, 2);
-      final id = first.branches.last.id;
+      final lake = first.branches.singleWhere((b) => b.name == 'Lakeside');
+      final id = lake.id;
       expect((await api.load(id)).selected, id);
-      if (first.branches.last.opens != '19:30' ||
-          first.branches.last.closes != '06:00') {
-        await api.saveHours(first.branches.last, '19:30', '06:00');
+      if (lake.opens != '19:30' || lake.closes != '06:00') {
+        await api.saveHours(lake, '19:30', '06:00');
       }
       await api.logout();
       await api.login('owner');

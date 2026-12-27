@@ -29,6 +29,7 @@ import { Students } from "./students";
 import { Memberships } from "./memberships";
 import { Attendance } from "./attendance";
 import { parseHours } from "./hours";
+import { setupBranch } from "./branch-setup";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
 
@@ -282,6 +283,33 @@ class StudentController {
     );
   }
 }
+@Controller("me/organizations")
+class SetupController {
+  constructor(
+    @Inject("identity") private auth: Identity,
+    private store: Workspaces,
+  ) {}
+  @Post(":org/branches")
+  async create(
+    @Headers("authorization") header: string,
+    @Param("org", uuid) org: string,
+    @Res({ passthrough: true }) res: Response,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const principal = await this.auth.verify(bearer(header));
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return setupBranch(
+      this.store.db,
+      principal,
+      org,
+      nonce,
+      res.get("X-Request-Id")!,
+      body,
+    );
+  }
+}
 @Controller("demo")
 class DemoController {
   constructor(@Inject("identity") private auth: DemoIdentity) {}
@@ -302,7 +330,9 @@ export async function createApp(store: Workspaces, identity: Identity) {
     controllers: [
       DirectoryController,
       StudentController,
-      ...(identity instanceof DemoIdentity ? [DemoController] : []),
+      ...(identity instanceof DemoIdentity
+        ? [DemoController, SetupController]
+        : []),
     ],
     providers: [
       { provide: "identity", useValue: identity },
