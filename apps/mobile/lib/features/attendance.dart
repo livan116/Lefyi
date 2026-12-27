@@ -14,6 +14,12 @@ String visitTime(DateTime value) => value
     .substring(0, 16)
     .replaceFirst('T', ' ');
 
+const _reasons = {
+  'missed_checkout': 'Missed checkout',
+  'device_offline': 'Device offline',
+  'desk_error': 'Reception error',
+};
+
 class AttendancePage extends ConsumerStatefulWidget {
   const AttendancePage(this.branch, this.student, {super.key});
   final Branch branch;
@@ -92,7 +98,24 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     final recorded = visit.checkedOut!;
     const offset = Duration(hours: 5, minutes: 30);
     DateTime? proposed = visit.proposed;
+    String? reason = visit.reason;
     if (decision == null) {
+      if (widget.branch.role != 'student') {
+        reason = await showDialog<String>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Why was checkout late?'),
+            children: [
+              for (final entry in _reasons.entries)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, entry.key),
+                  child: Text(entry.value),
+                ),
+            ],
+          ),
+        );
+        if (!mounted || reason == null) return;
+      }
       final local = recorded.toUtc().add(offset);
       final day = await showDatePicker(
         context: context,
@@ -154,7 +177,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       await refresh(
         visit: visit.id,
         correction: decision == null
-            ? {'proposed': proposed!.toIso8601String()}
+            ? {'proposed': proposed!.toIso8601String(), 'reason': ?reason}
             : {'decision': decision},
       );
     }
@@ -276,6 +299,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                                   : 'Out · ${visitTime(v.checkedOut!)}',
                             ),
                             if (v.proposed != null) ...[
+                              if (v.reason != null)
+                                Text(_reasons[v.reason] ?? 'Staff correction'),
                               Text(
                                 'Earlier departure · ${visitTime(v.proposed!)} IST',
                               ),
@@ -296,10 +321,20 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                                     ),
                                   ],
                                 ),
-                            ] else if (!staff && v.checkedOut != null)
+                            ] else if (v.checkedOut != null &&
+                                (!staff ||
+                                    (v.needsReview &&
+                                        [
+                                          'staff',
+                                          'manager',
+                                        ].contains(widget.branch.role))))
                               TextButton(
                                 onPressed: () => correct(v),
-                                child: const Text('Report earlier departure'),
+                                child: Text(
+                                  staff
+                                      ? 'Correct late checkout'
+                                      : 'Report earlier departure',
+                                ),
                               ),
                             if (v.needsReview)
                               const Text(

@@ -575,6 +575,10 @@ paths:
                   required: [proposed]
                   properties:
                     proposed: {type: string, format: date-time, description: UTC departure with milliseconds and Z suffix}
+                    reason:
+                      description: Required for staff or manager reports after a late checkout. Students must omit this field.
+                      type: string
+                      enum: [missed_checkout, device_offline, desk_error]
                 - type: object
                   additionalProperties: false
                   required: [decision]
@@ -746,6 +750,7 @@ components:
                     needsReview: {type: boolean}
                     entryMethod: {enum: [manual, qr]}
                     proposed: {type: [string, 'null'], format: date-time}
+                    reason: {type: [string, 'null'], enum: [missed_checkout, device_offline, desk_error, null]}
                     decision: {enum: [approved, rejected, null]}
     Student:
       description: Saved branch student profile

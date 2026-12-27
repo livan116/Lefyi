@@ -109,7 +109,15 @@ The QR payload contains a random single-use value. PostgreSQL stores its digest 
 
 ### Review an earlier departure
 
+If a checkout was missed, first confirm the student has left and use **Check out**. This records the current time and removes the visit from the open count. For visits closed after the scheduled end, staff and managers can select **Correct late checkout**, choose a reason and enter the actual departure. The owner sees the reason before deciding. A staff proposal and a student request share the same single review per visit.
+
 On a closed visit, the linked student can select **Report earlier departure**. Choose a date and time in IST between check-in and recorded checkout. The branch owner can approve or reject the request on the same student's attendance screen. Refresh to see the decision. The original checkout and proposed time remain visible. Approved departures determine late flags. One request and one decision are allowed per visit. This does not change check-in or close an open visit.
+
+### Exercise database recovery
+
+Run `npm run build` then `npm test` from `apps/api` with matching PostgreSQL server and client tools. The final test creates a custom-format dump of synthetic records on port 55437. It restores into an empty database in the same disposable cluster using the existing roles. It compares branch access, branches, students, memberships, reservations, attendance, corrections and staff events and checks restricted reads and audit permissions. Test teardown removes the archive with the temporary cluster. The persistent demo on 55438 is untouched.
+
+Before a production pilot, configure encrypted backups and separate recovery credentials. Restore into an isolated environment with external delivery disabled, provision roles independently, verify grants and data against a known snapshot, and record the recovery point and elapsed time. Stop on any mismatch. The local drill does not verify off-site storage, role recovery or production recovery objectives.
 
 ### Check seats
 

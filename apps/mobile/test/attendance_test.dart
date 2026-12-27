@@ -50,6 +50,7 @@ class VisitApi extends WorkspaceApi {
             'checkedOut': closed ? '2026-12-01T23:00:00Z' : null,
             'needsReview': closed,
             if (pending) 'proposed': '2026-12-01T22:00:00Z',
+            if (pending) 'reason': 'device_offline',
             'decision': decision,
           }),
       ],
@@ -111,6 +112,7 @@ void main() {
         ..closed = true
         ..pending = true;
       await open(tester, 'owner', fixture: api);
+      expect(find.text('Device offline'), findsOneWidget);
       expect(find.text('Correction · pending'), findsOneWidget);
       await tester.ensureVisible(find.text('Approve'));
       await tester.pumpAndSettle();
@@ -138,6 +140,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Out · 2026-12-02 04:30'), findsOneWidget);
       expect(find.textContaining('Review required'), findsOneWidget);
+      final correct = find.text('Correct late checkout');
+      await tester.ensureVisible(correct);
+      await tester.pumpAndSettle();
+      await tester.tap(correct);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Missed checkout'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
     },
   );
 }

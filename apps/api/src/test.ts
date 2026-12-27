@@ -1,4 +1,8 @@
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Client } from "pg";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import request from "supertest";
@@ -19,7 +23,7 @@ test("demo fails closed and managed tokens require a signature", async () => {
 });
 test("isolated directory and persistent preference", async (t) => {
   process.env.NODE_ENV = "test";
-  const { app, store, admin, close } = await local();
+  const { app, store, admin, close, testCluster } = await local();
   t.after(close);
   const http = request(app.getHttpServer());
   const path = "/api/v1/me/branches";
@@ -512,6 +516,51 @@ test("isolated directory and persistent preference", async (t) => {
             reviewed.decision,
             race[0].status === 200 ? "approved" : "rejected",
           );
+        },
+      );
+      await t.test(
+        "missed checkout requires a staff reason and separate owner approval",
+        async () => {
+          const v = (await enter(staff, randomUUID()).expect(200)).body
+            .visits[0];
+          const checkout = await http
+            .post(url + "/" + v.id + "/check-out")
+            .set("Authorization", staff)
+            .set("Idempotency-Key", randomUUID())
+            .expect(200);
+          const recorded = checkout.body.visits[0].checkedOut;
+          await admin.query(
+            "UPDATE attendance_session SET checked_in=checked_out-interval '20 minutes' WHERE id=$1",
+            [v.id],
+          );
+          const proposed = new Date(
+            Date.parse(recorded) - 600000,
+          ).toISOString();
+          const submit = (token: string, body: object) =>
+            http
+              .post(url + "/" + v.id + "/correction")
+              .set("Authorization", token)
+              .send(body);
+          const body = { proposed, reason: "missed_checkout" };
+          await submit(staff, body).expect(409);
+          await admin.query(
+            "UPDATE attendance_session SET scheduled_end=checked_out-interval '5 minutes' WHERE id=$1",
+            [v.id],
+          );
+          await submit(staff, { proposed, reason: "invalid" }).expect(400);
+          await submit(student, body).expect(403);
+          await submit(owner, body).expect(403);
+          await submit(staff, body).expect(200);
+          await submit(staff, { decision: "approved" }).expect(403);
+          const byId = (row: { id: string }) => row.id === v.id;
+          const pending = (await getVisits(owner)).body.visits.find(byId);
+          assert.equal(pending.reason, body.reason);
+          assert.equal(pending.needsReview, true);
+          await submit(owner, { decision: "approved" }).expect(200);
+          const reviewed = (await getVisits(student)).body.visits.find(byId);
+          assert.equal(reviewed.checkedOut, recorded);
+          assert.equal(reviewed.needsReview, false);
+          assert.equal(reviewed.proposed, proposed);
         },
       );
       await t.test(
@@ -1023,4 +1072,81 @@ test("isolated directory and persistent preference", async (t) => {
   );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
+  await t.test(
+    "restore a logical backup into an empty database and verify data and role isolation",
+    async () => {
+      assert.ok(testCluster);
+      const { base, bin, port } = testCluster;
+      const password = readFileSync(join(base, "local.key"), "utf8");
+      const archive = join(base, "snapshot.dump");
+      const args = [
+        "-h",
+        "127.0.0.1",
+        "-p",
+        String(port),
+        "-U",
+        "postgres",
+        "-w",
+      ];
+      const options = {
+        env: { ...process.env, PGPASSWORD: password },
+        windowsHide: true,
+        timeout: 60000,
+      };
+      execFileSync(
+        join(bin, "pg_dump"),
+        [...args, "-Fc", "-f", archive, "postgres"],
+        options,
+      );
+      await admin.query("CREATE DATABASE restore_drill TEMPLATE template0");
+      execFileSync(
+        join(bin, "pg_restore"),
+        [...args, "--single-transaction", "-d", "restore_drill", archive],
+        options,
+      );
+      const restored = new Client({
+        host: "127.0.0.1",
+        port,
+        user: "postgres",
+        password,
+        database: "restore_drill",
+      });
+      await restored.connect();
+      try {
+        for (const table of [
+          "branch",
+          "branch_access",
+          "student_profile",
+          "fixed_membership",
+          "reservation",
+          "attendance_session",
+          "departure_correction",
+          "staff_event",
+        ]) {
+          const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
+          const source = (await admin.query(sql)).rows;
+          assert.ok(source.length > 0, table);
+          assert.deepEqual((await restored.query(sql)).rows, source, table);
+        }
+        await restored.query("SET ROLE lefyi_app");
+        assert.equal(
+          (await restored.query("SELECT id FROM student_profile")).rowCount,
+          0,
+        );
+        await restored.query(
+          "SELECT set_config('app.principal','demo:student',false)",
+        );
+        assert.equal(
+          (await restored.query("SELECT id FROM student_profile")).rowCount,
+          1,
+        );
+        await assert.rejects(
+          restored.query("DELETE FROM staff_event WHERE false"),
+          { code: "42501" },
+        );
+      } finally {
+        await restored.end();
+      }
+    },
+  );
 });

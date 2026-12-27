@@ -220,6 +220,17 @@ export async function local() {
         readFileSync("migrations/015_checkin_proofs.sql", "utf8"),
       );
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='departure_correction' AND column_name='reason'",
+        )
+      ).rowCount
+    ) {
+      await admin.query(
+        readFileSync("migrations/016_staff_corrections.sql", "utf8"),
+      );
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(
@@ -227,6 +238,7 @@ export async function local() {
     );
     const app = await createApp(store, auth);
     return {
+      testCluster: test ? { base, bin, port } : undefined,
       admin,
       store,
       app,

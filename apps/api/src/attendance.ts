@@ -21,7 +21,7 @@ type Visit = {
 const projection = Prisma.sql`v.id,v.seat_used AS seat,v.entry_method AS "entryMethod",
 to_char(v.checked_in AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedIn",
 to_char(v.checked_out AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedOut",
-to_char(c.proposed AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS proposed,c.decision,
+to_char(c.proposed AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS proposed,c.decision,c.reason,
 COALESCE(CASE WHEN c.decision='approved' THEN c.proposed END,v.checked_out,statement_timestamp())>v.scheduled_end AS "needsReview"`;
 type Action = { key: string; requestId: string; visit?: string; code?: string };
 
@@ -46,9 +46,18 @@ export class Attendance {
     request: string,
     body: unknown,
   ) {
-    if (!body || typeof body !== "object" || Object.keys(body).length !== 1)
+    if (!body || typeof body !== "object") throw new BadRequestException();
+    const { proposed, decision, reason } = body as Record<string, unknown>;
+    if (
+      Object.keys(body).length !== (reason === undefined ? 1 : 2) ||
+      (reason !== undefined &&
+        (typeof proposed !== "string" ||
+          typeof reason !== "string" ||
+          !["missed_checkout", "device_offline", "desk_error"].includes(
+            reason,
+          )))
+    )
       throw new BadRequestException();
-    const { proposed, decision } = body as Record<string, unknown>;
     if (proposed !== undefined) {
       if (
         typeof proposed !== "string" ||
@@ -67,13 +76,19 @@ export class Attendance {
       >`SELECT a.role FROM attendance_session v JOIN branch_access a ON a.branch_id=v.branch_id
        WHERE v.id=${visit}::uuid AND v.branch_id=${branch}::uuid AND v.student_id=${student}::uuid AND a.principal=${actor} AND a.revoked_at IS NULL`;
       if (!scope) throw new NotFoundException();
-      if (scope.role !== (proposed !== undefined ? "student" : "owner"))
-        throw new ForbiddenException();
+      const allowed =
+        proposed === undefined
+          ? ["owner"]
+          : reason === undefined
+            ? ["student"]
+            : ["manager", "staff"];
+      if (!allowed.includes(scope.role)) throw new ForbiddenException();
       if (proposed !== undefined) {
         const n =
-          await tx.$executeRaw`INSERT INTO departure_correction(visit_id,organization_id,branch_id,student_id,proposed,requested_by,request_id)
-         SELECT id,organization_id,branch_id,student_id,${proposed}::timestamptz,${actor},${request}::uuid FROM attendance_session
-         WHERE id=${visit}::uuid AND checked_in<=${proposed}::timestamptz AND checked_out>${proposed}::timestamptz ON CONFLICT DO NOTHING`;
+          await tx.$executeRaw`INSERT INTO departure_correction(visit_id,organization_id,branch_id,student_id,proposed,requested_by,request_id,reason)
+         SELECT id,organization_id,branch_id,student_id,${proposed}::timestamptz,${actor},${request}::uuid,${reason ?? null}::text FROM attendance_session
+         WHERE (${reason ?? null}::text IS NULL OR checked_out>scheduled_end)
+         AND id=${visit}::uuid AND checked_in<=${proposed}::timestamptz AND checked_out>${proposed}::timestamptz ON CONFLICT DO NOTHING`;
         if (!n) throw new ConflictException();
       } else {
         const n =
