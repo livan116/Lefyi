@@ -30,6 +30,7 @@ import { Memberships } from "./memberships";
 import { Attendance } from "./attendance";
 import { parseHours } from "./hours";
 import { setupBranch } from "./branch-setup";
+import { Staff } from "./staff";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
 
@@ -310,6 +311,66 @@ class SetupController {
     );
   }
 }
+@Controller("me")
+class StaffController {
+  constructor(
+    @Inject("identity") private auth: Identity,
+    private staff: Staff,
+  ) {}
+  @Get("invitations")
+  async inbox(@Headers("authorization") header: string) {
+    return this.staff.list(await this.auth.verify(bearer(header)));
+  }
+  @Get("branches/:branch/invitations")
+  async team(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+  ) {
+    return this.staff.list(await this.auth.verify(bearer(header)), branch);
+  }
+  @Post("branches/:branch/invitations")
+  async invite(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Headers("idempotency-key") key: string,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    const caller = await this.auth.verify(bearer(header));
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (
+      !nonce ||
+      !body ||
+      typeof body !== "object" ||
+      Object.keys(body).join(",") !== "recipient" ||
+      (body as { recipient: string }).recipient !== "recruit"
+    )
+      throw new BadRequestException();
+    return this.staff.change(
+      caller,
+      branch,
+      "invite",
+      res.get("X-Request-Id")!,
+      nonce,
+    );
+  }
+  @Post("invitations/:id/:action")
+  @HttpCode(200)
+  async change(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Param("action") action: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.staff.change(
+      await this.auth.verify(bearer(header)),
+      id,
+      action,
+      res.get("X-Request-Id")!,
+      null,
+    );
+  }
+}
 @Controller("demo")
 class DemoController {
   constructor(@Inject("identity") private auth: DemoIdentity) {}
@@ -331,12 +392,13 @@ export async function createApp(store: Workspaces, identity: Identity) {
       DirectoryController,
       StudentController,
       ...(identity instanceof DemoIdentity
-        ? [DemoController, SetupController]
+        ? [DemoController, SetupController, StaffController]
         : []),
     ],
     providers: [
       { provide: "identity", useValue: identity },
       { provide: Workspaces, useValue: store },
+      { provide: Staff, useValue: new Staff(store.db) },
       { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: Students, useValue: new Students(store.db) },
       { provide: Memberships, useValue: new Memberships(store.db) },

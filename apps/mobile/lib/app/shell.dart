@@ -9,6 +9,7 @@ import '../features/seats.dart';
 import '../features/students.dart';
 import '../features/dashboard.dart';
 import '../features/branch_setup.dart';
+import '../features/staff.dart';
 
 ThemeData theme(bool dark) {
   final scheme =
@@ -117,15 +118,32 @@ class Shell extends ConsumerWidget {
           const SizedBox(height: 8),
           const Text('Explore branch access using local sample accounts.'),
           const SizedBox(height: 24),
-          for (final role in ['Owner', 'Staff', 'Student'])
+          for (final role in ['Owner', 'Staff', 'Student', 'New hire'])
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: FilledButton.tonal(
-                onPressed: () => session.open(actor: role.toLowerCase()),
+                onPressed: () => session.open(
+                  actor: role == 'New hire' ? 'recruit' : role.toLowerCase(),
+                ),
                 child: Text(role),
               ),
             ),
         ] else if (directory != null) ...[
+          if (ref.read(apiProvider).recruit)
+            TextButton.icon(
+              icon: const Icon(Icons.mail_outline),
+              label: const Text('My invitations'),
+              onPressed: () async {
+                final id = await Navigator.push<String>(
+                  context,
+                  MaterialPageRoute(builder: (_) => const StaffPage()),
+                );
+                if (context.mounted && id != null) {
+                  await session.open(branch: id);
+                  if (context.mounted) context.go('/');
+                }
+              },
+            ),
           if (branch != null && !picking) ...[
             Text(
               branch.organization,
@@ -178,6 +196,12 @@ class Shell extends ConsumerWidget {
                 onPressed: () => openPage(SeatsPage(branch)),
                 icon: const Icon(Icons.event_seat_outlined),
                 label: const Text('Seats'),
+              ),
+            if (branch.role == 'owner')
+              TextButton.icon(
+                icon: const Icon(Icons.group_add_outlined),
+                onPressed: () => openPage(StaffPage(branch: branch)),
+                label: const Text('Staff invitations'),
               ),
             if (branch.role == 'owner')
               TextButton.icon(

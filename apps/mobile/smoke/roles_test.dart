@@ -85,5 +85,40 @@ void main() {
     await tester.pageBack();
     await tap('Sign out');
     await visible('Choose a demo role');
+
+    // The regular HTTP suite leaves the owner at Lakeside.
+    await tap('Owner');
+    await tap('Switch branch');
+    await tap('Test Annex');
+    await visible('Reserved now');
+    await tap('Staff invitations');
+    await tap('Invite new hire');
+    await visible('Pending');
+    await tester.pageBack();
+    await tap('Sign out');
+    await tap('New hire');
+    await tap('My invitations');
+    await visible('Test Annex');
+    await tap('Accept invitation');
+    await visible('Access level · staff');
+    await visible('Test Annex');
+    await tap('Sign out');
+    await tap('Owner');
+    await visible('Test Annex');
+    await tap('Staff invitations');
+    await visible('Staff access active');
+    await tap('Revoke access');
+    await visible('Revoke access?');
+    await tester.tap(find.widgetWithText(FilledButton, 'Revoke access'));
+    await visible('Invite new hire');
+    await tester.pageBack();
+    await tap('Switch branch');
+    await tap('Lakeside');
+    await visible('Access level · owner');
+    await tap('Sign out');
+    await tap('New hire');
+    await visible('No branch access');
+    await tap('Sign out');
+    await visible('Choose a demo role');
   });
 }

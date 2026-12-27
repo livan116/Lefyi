@@ -142,6 +142,15 @@ export async function local() {
         readFileSync("migrations/007_branch_setup.sql", "utf8"),
       );
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.staff_invitation') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(readFileSync("migrations/008_staff.sql", "utf8"));
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

@@ -56,6 +56,19 @@ class BranchSummary {
   final int seats, reserved, present, entries, active;
 }
 
+class StaffInvite {
+  StaffInvite(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      branchId = data['branchId'] as String,
+      branch = data['branch'] as String,
+      organization = data['organization'] as String,
+      active = data['active'] as bool,
+      expires = DateTime.parse(data['expires'] as String);
+  final String id, branchId, branch, organization;
+  final bool active;
+  final DateTime expires;
+}
+
 class WorkspaceApi {
   WorkspaceApi(String base)
     : _dio = Dio(
@@ -69,6 +82,8 @@ class WorkspaceApi {
   final Dio _dio;
   CancelToken _cancel = CancelToken();
   String? _token;
+  bool _recruit = false;
+  bool get recruit => _recruit;
   bool get signedIn => _token != null;
   Options get _options => Options(headers: {'Authorization': 'Bearer $_token'});
   Future<void> login(String actor) async {
@@ -77,6 +92,38 @@ class WorkspaceApi {
       cancelToken: _cancel,
     );
     _token = response.data!['token'] as String;
+    _recruit = actor == 'recruit';
+  }
+
+  Future<List<StaffInvite>> invitations(String? branch) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      branch == null ? 'me/invitations' : 'me/branches/$branch/invitations',
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return (response.data!['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(StaffInvite.new)
+        .toList();
+  }
+
+  Future<void> invite(String branch, String key) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    await _dio.post<void>(
+      'me/branches/$branch/invitations',
+      options: options,
+      data: {'recipient': 'recruit'},
+      cancelToken: _cancel,
+    );
+  }
+
+  Future<void> respond(String id, String action) async {
+    await _dio.post<void>(
+      'me/invitations/$id/$action',
+      options: _options,
+      cancelToken: _cancel,
+    );
   }
 
   Future<Directory> load(String? id) async {
@@ -324,6 +371,7 @@ class WorkspaceApi {
     _cancel.cancel();
     _cancel = CancelToken();
     _token = null;
+    _recruit = false;
   }
 
   Future<void> logout() async {

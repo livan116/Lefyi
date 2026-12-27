@@ -594,6 +594,104 @@ test("isolated directory and persistent preference", async (t) => {
       await create().expect(404);
     },
   );
+  await t.test(
+    "staff invitations are scoped, single use, expiring and revocable",
+    async () => {
+      const hire = await signIn("recruit");
+      const id = branches[0].id;
+      const team = path + "/" + id + "/invitations";
+      const inbox = "/api/v1/me/invitations";
+      const invite = (
+        token = owner,
+        key = randomUUID(),
+        url = team,
+        body: object = { recipient: "recruit" },
+      ) =>
+        http
+          .post(url)
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(body);
+      const act = (token: string, item: string, action: string) =>
+        http
+          .post(inbox + "/" + item + "/" + action)
+          .set("Authorization", token);
+      const list = async (token: string, url = inbox) =>
+        (await http.get(url).set("Authorization", token).expect(200)).body
+          .items;
+      await invite(staff).expect(404);
+      await invite(student).expect(404);
+      await invite(
+        owner,
+        randomUUID(),
+        path + "/" + other.id + "/invitations",
+      ).expect(404);
+      await invite(owner, randomUUID(), team, {
+        recipient: "recruit",
+        role: "owner",
+      }).expect(400);
+      await http.get(team).set("Authorization", staff).expect(404);
+      const key = randomUUID();
+      const item = (await invite(owner, key).expect(201)).body.id;
+      assert.equal((await invite(owner, key).expect(201)).body.id, item);
+      await invite().expect(409);
+      assert.deepEqual(await list(student), []);
+      assert.equal((await list(hire))[0].id, item);
+      await choose(hire, id).expect(404);
+      await act(staff, item, "accept").expect(404);
+      await act(hire, item, "revoke").expect(404);
+      const results = await Promise.all([
+        act(hire, item, "accept"),
+        act(hire, item, "accept"),
+      ]);
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+      assert.equal((await list(owner, team))[0].active, true);
+      assert.deepEqual(await list(hire), []);
+      assert.equal(
+        (await choose(hire, id).expect(200)).body.branches[0].role,
+        "staff",
+      );
+      await choose(hire, lake).expect(404);
+      await act(owner, item, "cancel").expect(409);
+      await act(owner, item, "revoke").expect(200);
+      await choose(hire, id).expect(404);
+      await http
+        .post(path + "/" + id + "/students/search")
+        .set("Authorization", hire)
+        .send({})
+        .expect(404);
+      assert.equal((await get(hire)).body.selected, null);
+      await act(hire, item, "accept").expect(409);
+      for (const op of ["cancel", "decline", "expire", "rejoin"]) {
+        const next = (await invite().expect(201)).body.id;
+        if (op === "expire")
+          await admin.query(
+            "UPDATE staff_invitation SET expires_at=now()-interval '1 second' WHERE id=$1",
+            [next],
+          );
+        else if (op === "rejoin") {
+          await act(hire, next, "accept").expect(200);
+          await act(owner, item, "revoke").expect(409);
+          await choose(hire, id).expect(200);
+          await act(owner, next, "revoke").expect(200);
+        } else await act(op === "cancel" ? owner : hire, next, op).expect(200);
+        await act(hire, next, "accept").expect(409);
+      }
+      assert.deepEqual(
+        (
+          await admin.query(
+            "SELECT action FROM staff_event WHERE invitation_id=$1 ORDER BY occurred_at",
+            [item],
+          )
+        ).rows.map((r) => r.action),
+        ["invite", "accept", "revoke"],
+      );
+      await assert.rejects(
+        store.db.$executeRaw`DELETE FROM staff_event`,
+        /42501|permission denied/i,
+      );
+    },
+  );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
 });

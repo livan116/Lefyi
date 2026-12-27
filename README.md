@@ -51,6 +51,12 @@ Open an existing branch as Owner and select **Add branch** below Seats. Confirm 
 
 Only the creating owner gets access. The local HTTP suite leaves a synthetic Test Annex with four seats and overnight hours in the demo database. The setup endpoint is enabled for local demo identity only. Account creation, initial organization registration, commercial branch limits and staff invitations are separate work.
 
+### Invite staff in the sandbox
+
+As Owner, open Staff invitations in a branch and invite New hire. Sign out and choose New hire → My invitations. Accept to enter that branch or decline to close the invitation. Sign back in as Owner to cancel a pending invitation or revoke active access. Refresh the workspace to check current grants. Access changes apply on the next server request.
+
+Migration 008 uses a separate demo subject, always grants the staff role and records each change. Invitations expire in 24 hours. There is no external delivery or verified contact in this demo. The existing Staff fixture remains separate. Reserve Test Annex for the automated role test.
+
 ### Check branch totals
 
 The owner and reception home screen displays a timestamped branch snapshot. Reserved now counts confirmed seats for the current instant over configured physical seats. It excludes temporary holds. Checked in counts visits without a checkout, including missed checkouts. Active students counts distinct students between the first opening and final closing of their membership. Entries today counts check-ins since branch-local midnight, including repeat visits. Refresh totals after work on another device. The app refreshes when you return from Students or Seats. No financial figures are shown.
