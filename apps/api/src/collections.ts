@@ -55,7 +55,46 @@ export class Collections {
        WHERE m.branch_id=${branch}::uuid AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
         AND c.recorded_at<(${day}::date+1)::timestamp AT TIME ZONE ${access.zone}`;
       const cashPaise = Number(total.amount);
-      if (edit) {
+      const data = edit?.body as Record<string, unknown> | undefined;
+      const adding =
+        data &&
+        Object.keys(data).sort().join(",") ===
+          "amountPaise,category,requestKey";
+      if (adding) {
+        if (access.role !== "owner") throw new ForbiddenException();
+        const { category, amountPaise, requestKey } = data;
+        if (
+          typeof category !== "string" ||
+          !["supplies", "utilities", "maintenance", "withdrawal"].includes(
+            category,
+          ) ||
+          typeof amountPaise !== "number" ||
+          !Number.isSafeInteger(amountPaise) ||
+          amountPaise < 1 ||
+          amountPaise > 99999999 ||
+          typeof requestKey !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+            requestKey,
+          )
+        )
+          throw new BadRequestException();
+        const [prior] = await tx.$queryRaw<
+          { same: boolean }[]
+        >`SELECT branch_id=${branch}::uuid AND day=${day}::date AND category=${category} AND amount=${amountPaise} AS same FROM drawer_entry WHERE actor=${actor} AND request_key=${requestKey}::uuid`;
+        if (prior && !prior.same) throw new ConflictException();
+        if (!prior) {
+          const n =
+            await tx.$executeRaw`INSERT INTO drawer_entry(organization_id,branch_id,day,category,amount,actor,request_key,request_id)
+          SELECT ${access.org}::uuid,${branch}::uuid,${day}::date,${category},${amountPaise},${actor},${requestKey}::uuid,${edit!.request}::uuid
+          WHERE NOT EXISTS(SELECT FROM cash_close WHERE branch_id=${branch}::uuid AND day=${day}::date) ON CONFLICT DO NOTHING`;
+          if (!n) throw new ConflictException();
+        }
+      }
+      const outgoing = await tx.$queryRaw<
+        { id: string; category: string; amountPaise: number }[]
+      >`SELECT id,category,amount AS "amountPaise" FROM drawer_entry WHERE branch_id=${branch}::uuid AND day=${day}::date ORDER BY recorded_at DESC,id`;
+      const outgoingPaise = outgoing.reduce((sum, e) => sum + e.amountPaise, 0);
+      if (edit && !adding) {
         if (!edit.body || typeof edit.body !== "object")
           throw new BadRequestException();
         const fields = Object.keys(edit.body).sort().join(",");
@@ -64,8 +103,13 @@ export class Collections {
           countedPaise: number;
           decision: string;
         };
-        if (fields === "countedPaise,openingPaise") {
+        if (
+          fields === "countedPaise,openingPaise" ||
+          fields === "countedPaise,openingPaise,outgoingPaise"
+        ) {
           if (access.role === "owner") throw new ForbiddenException();
+          if ((data?.outgoingPaise ?? 0) !== outgoingPaise)
+            throw new ConflictException();
           if (
             ![openingPaise, countedPaise].every(
               (n) => Number.isSafeInteger(n) && n >= 0 && n <= 99999999,
@@ -73,8 +117,8 @@ export class Collections {
           )
             throw new BadRequestException();
           const n =
-            await tx.$executeRaw`INSERT INTO cash_close(organization_id,branch_id,day,opening,counted,receipts,submitted_by,submission)
-            VALUES(${access.org}::uuid,${branch}::uuid,${day}::date,${openingPaise},${countedPaise},${total.amount},${actor},${edit.request}::uuid) ON CONFLICT DO NOTHING`;
+            await tx.$executeRaw`INSERT INTO cash_close(organization_id,branch_id,day,opening,counted,receipts,submitted_by,submission,outgoing)
+            VALUES(${access.org}::uuid,${branch}::uuid,${day}::date,${openingPaise},${countedPaise},${total.amount},${actor},${edit.request}::uuid,${outgoingPaise}) ON CONFLICT DO NOTHING`;
           if (!n) throw new ConflictException();
         } else if (
           fields === "decision" &&
@@ -94,8 +138,12 @@ export class Collections {
           receipts: bigint;
         }[]
       >`SELECT opening,counted,decision,receipts FROM cash_close WHERE branch_id=${branch}::uuid AND day=${day}::date`;
-      const expectedPaise = row ? row.opening + Number(row.receipts) : null;
+      const expectedPaise = row
+        ? row.opening + Number(row.receipts) - outgoingPaise
+        : null;
       return {
+        outgoing,
+        outgoingPaise,
         day,
         receiptCount: total.count,
         cashPaise,

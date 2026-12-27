@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import 'student.dart' show hallPrice;
 import 'plan_dialog.dart' show parseHallPrice;
@@ -15,6 +16,97 @@ class RegisterPage extends ConsumerStatefulWidget {
 }
 
 class _RegisterState extends ConsumerState<RegisterPage> {
+  static const categories = {
+    'supplies': 'Supplies',
+    'maintenance': 'Maintenance',
+    'utilities': 'Utilities',
+    'withdrawal': 'Withdrawal',
+  };
+  final keys = <String, String>{};
+  String signed(int value) =>
+      value < 0 ? '-${hallPrice(-value)}' : hallPrice(value);
+  Future<void> addOutgoing() async {
+    final formKey = GlobalKey<FormState>();
+    String? category;
+    int? value;
+    final ready = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cash paid out'),
+        scrollable: true,
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: [
+                  for (final e in categories.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) => category = v,
+                validator: (v) => v == null ? 'Choose a category.' : null,
+              ),
+              TextFormField(
+                decoration: const InputDecoration(labelText: 'Amount (₹)'),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (v) {
+                  value = parseHallPrice(v ?? '');
+                  return (value ?? 0) > 0 ? null : 'Enter ₹0.01 to ₹999999.99.';
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: const Text('Review'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || ready != true) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Record cash paid out?'),
+        content: Text(
+          '${widget.branch.name} · ${dateLabel(day)}\n${categories[category]} · ${hallPrice(value!)}\n\nThis reduces expected cash. The entry cannot be edited.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Record'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || ok != true) return;
+    final action = '${dateLabel(day)}/$category/$value';
+    final key = keys.putIfAbsent(action, () => const Uuid().v4());
+    await load({
+      'amountPaise': value!,
+      'category': category!,
+      'requestKey': key,
+    });
+    if (error == null) keys.remove(action);
+  }
+
   DateTime get yesterday => DateTime.now()
       .toUtc()
       .add(const Duration(hours: 5, minutes: 30))
@@ -87,9 +179,13 @@ class _RegisterState extends ConsumerState<RegisterPage> {
       if (!form.currentState!.validate()) return;
       final start = parseHallPrice(opening.text)!;
       final end = parseHallPrice(counted.text)!;
-      change = {'openingPaise': start, 'countedPaise': end};
+      change = {
+        'openingPaise': start,
+        'countedPaise': end,
+        'outgoingPaise': record!.outgoingPaise,
+      };
       summary =
-          'Opening ${hallPrice(start)}\nCounted ${hallPrice(end)}\nExpected ${hallPrice(start + record!.cash)}';
+          'Opening ${hallPrice(start)}\nCounted ${hallPrice(end)}\nPaid out ${hallPrice(record!.outgoingPaise)}\nExpected ${signed(start + record!.cash - record!.outgoingPaise)}';
     } else {
       change = {'decision': decision};
       summary = decision == 'accepted'
@@ -161,9 +257,19 @@ class _RegisterState extends ConsumerState<RegisterPage> {
             if (r != null) ...[
               Text('Cash received · ${r.count} receipts'),
               Text(hallPrice(r.cash), style: theme.textTheme.headlineMedium),
-              const Text(
-                'Demo register includes opening cash and receipts only.',
+              Text(
+                'Cash paid out · ${hallPrice(r.outgoingPaise)}',
+                style: theme.textTheme.titleMedium,
               ),
+              for (final item in r.outgoing)
+                Text(
+                  '${categories[item.category]} · ${hallPrice(item.amount)}',
+                ),
+              if (owner && r.counted == null)
+                OutlinedButton(
+                  onPressed: addOutgoing,
+                  child: const Text('Add expense or withdrawal'),
+                ),
               const SizedBox(height: 20),
               if (r.counted == null) ...[
                 if (owner)
@@ -187,7 +293,7 @@ class _RegisterState extends ConsumerState<RegisterPage> {
                   ),
               ] else ...[
                 Text('Opening float · ${hallPrice(r.opening!)}'),
-                Text('Expected cash · ${hallPrice(r.expected!)}'),
+                Text('Expected cash · ${signed(r.expected!)}'),
                 Text('Counted cash · ${hallPrice(r.counted!)}'),
                 const Divider(),
                 Text(

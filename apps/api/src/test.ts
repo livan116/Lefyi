@@ -1193,7 +1193,27 @@ test("isolated directory and persistent preference", async (t) => {
       await read(owner, "2026-02-30").expect(400);
       await read(owner, "9999-12-31").expect(400);
       assert.equal((await read(staff).expect(200)).body.cashPaise, 9905);
-      const count = { openingPaise: 10000, countedPaise: 19900 };
+      const expense = {
+        category: "supplies",
+        amountPaise: 1000,
+        requestKey: randomUUID(),
+      };
+      await write(staff, expense).expect(403);
+      await write(owner, { ...expense, category: "unknown" }).expect(400);
+      await write(owner, expense).expect(200);
+      await write(owner, expense).expect(200);
+      await write(owner, { ...expense, amountPaise: 10 }).expect(409);
+      await write(owner, {
+        ...expense,
+        category: "withdrawal",
+        requestKey: randomUUID(),
+      }).expect(200);
+      const count = {
+        openingPaise: 10000,
+        countedPaise: 17900,
+        outgoingPaise: 2000,
+      };
+      await write(staff, { ...count, outgoingPaise: 1000 }).expect(409);
       await write(owner, count).expect(403);
       await write(staff, { ...count, countedPaise: -1 }).expect(400);
       const submissions = await Promise.all([
@@ -1202,7 +1222,9 @@ test("isolated directory and persistent preference", async (t) => {
       ]);
       assert.deepEqual(submissions.map((r) => r.status).sort(), [200, 409]);
       const { close } = (await read(owner).expect(200)).body;
-      assert.equal(close.expectedPaise, 19905);
+      assert.equal(close.expectedPaise, 17905);
+      await write(owner, { ...expense, requestKey: randomUUID() }).expect(409);
+      assert.equal((await read(owner).expect(200)).body.outgoing.length, 2);
       assert.equal(close.variancePaise, -5);
       await write(staff, { decision: "accepted" }).expect(403);
       await write(owner, { decision: "investigate" }).expect(200);
@@ -1267,6 +1289,7 @@ test("isolated directory and persistent preference", async (t) => {
           "staff_event",
           "hall_cash",
           "cash_close",
+          "drawer_entry",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

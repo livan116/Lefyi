@@ -479,7 +479,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     post:
       operationId: closeOrReviewRegister
-      description: Staff submit one count per branch day. An owner may decide once. Read the register again after an uncertain submission.
+      description: Before a count an owner can record each expense or withdrawal with a unique requestKey. Staff submit one count per branch day including the observed outgoing total. An owner may decide once. Read the register again after an uncertain submission.
       requestBody:
         required: true
         content:
@@ -492,6 +492,14 @@ paths:
                   properties:
                     openingPaise: {type: integer, minimum: 0, maximum: 99999999}
                     countedPaise: {type: integer, minimum: 0, maximum: 99999999}
+                    outgoingPaise: {type: integer, minimum: 0, default: 0}
+                - type: object
+                  additionalProperties: false
+                  required: [category, amountPaise, requestKey]
+                  properties:
+                    category: {type: string, enum: [supplies, utilities, maintenance, withdrawal]}
+                    amountPaise: {type: integer, minimum: 1, maximum: 99999999}
+                    requestKey: {type: string, format: uuid}
                 - type: object
                   additionalProperties: false
                   required: [decision]
@@ -772,11 +780,21 @@ components:
         application/json:
           schema:
             type: object
-            required: [day, receiptCount, cashPaise, close]
+            required: [day, receiptCount, cashPaise, outgoingPaise, outgoing, close]
             properties:
               day: {type: string, format: date}
               receiptCount: {type: integer}
               cashPaise: {type: integer}
+              outgoingPaise: {type: integer, minimum: 0}
+              outgoing:
+                type: array
+                items:
+                  type: object
+                  required: [id, category, amountPaise]
+                  properties:
+                    id: {type: string, format: uuid}
+                    category: {type: string, enum: [supplies, utilities, maintenance, withdrawal]}
+                    amountPaise: {type: integer, minimum: 1}
               close:
                 type: [object, 'null']
                 required: [openingPaise, countedPaise, expectedPaise, variancePaise, decision]

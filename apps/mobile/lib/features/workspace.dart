@@ -47,6 +47,16 @@ class Seat {
 class DailyCash {
   DailyCash(Map<String, dynamic> data)
     : cash = data['cashPaise'] as int,
+      outgoing = (data['outgoing'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(
+            (e) => (
+              category: e['category'] as String,
+              amount: e['amountPaise'] as int,
+            ),
+          )
+          .toList(),
+      outgoingPaise = data['outgoingPaise'] as int,
       count = data['receiptCount'] as int,
       opening = data['close']?['openingPaise'] as int?,
       counted = data['close']?['countedPaise'] as int?,
@@ -54,6 +64,8 @@ class DailyCash {
       variance = data['close']?['variancePaise'] as int?,
       decision = data['close']?['decision'] as String?;
   final int cash, count;
+  final int outgoingPaise;
+  final List<({String category, int amount})> outgoing;
   final int? opening, counted, expected, variance;
   final String? decision;
 }
