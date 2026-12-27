@@ -32,8 +32,14 @@ jobs:
         run: |
           echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
           export PATH="$(pg_config --bindir):$PATH"
-          postgres --version
-          npm test
+          echo "::notice::$(postgres --version)"
+          set -o pipefail
+          npm test | tee "$RUNNER_TEMP/lefyi-tests.tap" || {
+            grep -E '^[[:space:]]*(not ok|error:|code:|location:|at .*dist/.*js:)' "$RUNNER_TEMP/lefyi-tests.tap" |
+              sed -E 's|postgresql://[^ ]+|[database URL removed]|g' |
+              head -20 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+            exit 1
+          }
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.50.4
