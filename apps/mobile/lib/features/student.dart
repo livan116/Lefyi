@@ -20,10 +20,14 @@ class Visit {
       seat = data['seat'] as String,
       checkedIn = DateTime.parse(data['checkedIn'] as String),
       checkedOut = DateTime.tryParse(data['checkedOut'] as String? ?? ''),
+      proposed = DateTime.tryParse(data['proposed'] as String? ?? ''),
+      decision = data['decision'] as String?,
       needsReview = data['needsReview'] as bool;
   final String id, seat;
   final DateTime checkedIn;
   final DateTime? checkedOut;
+  final DateTime? proposed;
+  final String? decision;
   final bool needsReview;
 }
 

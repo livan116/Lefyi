@@ -396,7 +396,7 @@ test("isolated directory and persistent preference", async (t) => {
   await choose(owner, lake).expect(200);
   await t.test(
     "attendance requires current allocation, prevents duplicates and keeps history private",
-    async () => {
+    async (t) => {
       const base = path + "/" + branches[0].id + "/students";
       const linked = (
         await http
@@ -472,6 +472,48 @@ test("isolated directory and persistent preference", async (t) => {
       assert.deepEqual((await leave(exitKey).expect(200)).body, closed.body);
       await leave(randomUUID()).expect(409);
       assert.equal((await getVisits(student)).body.eligibleSeat, null);
+      await t.test(
+        "departure corrections preserve the recorded time and require an owner decision",
+        async () => {
+          const original = closed.body.visits[0];
+          await admin.query(
+            "UPDATE attendance_session SET checked_in=checked_in-interval '10 minutes' WHERE id=$1",
+            [original.id],
+          );
+          const proposed = new Date(
+            Date.parse(original.checkedOut) - 300000,
+          ).toISOString();
+          const submit = (token: string, body: object) =>
+            http
+              .post(url + "/" + original.id + "/correction")
+              .set("Authorization", token)
+              .send(body);
+          await submit(student, { proposed: "not a date" }).expect(400);
+          await submit(student, {
+            proposed: new Date(Date.now() + 86400000).toISOString(),
+          }).expect(409);
+          await submit(staff, { proposed }).expect(403);
+          await submit(student, { proposed }).expect(200);
+          await submit(student, { proposed }).expect(409);
+          await submit(student, { decision: "approved" }).expect(403);
+          await submit(staff, { decision: "approved" }).expect(403);
+          const pending = (await getVisits(owner)).body.visits[0];
+          assert.equal(pending.proposed, proposed);
+          assert.equal(pending.decision, null);
+          const race = await Promise.all(
+            ["approved", "rejected"].map((decision) =>
+              submit(owner, { decision }),
+            ),
+          );
+          assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+          const reviewed = (await getVisits(student)).body.visits[0];
+          assert.equal(reviewed.checkedOut, original.checkedOut);
+          assert.equal(
+            reviewed.decision,
+            race[0].status === 200 ? "approved" : "rejected",
+          );
+        },
+      );
     },
   );
   assert.equal((await get(await signIn("owner"))).body.selected, lake);

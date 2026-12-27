@@ -162,6 +162,25 @@ class StudentController {
     private memberships: Memberships,
     private attendance: Attendance,
   ) {}
+  @Post(":student/attendance/:visit/correction")
+  @HttpCode(200)
+  async correction(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("visit", uuid) visit: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.attendance.correction(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      visit,
+      res.get("X-Request-Id")!,
+      body,
+    );
+  }
   @Get(":student/attendance")
   async visits(
     @Headers("authorization") header: string,

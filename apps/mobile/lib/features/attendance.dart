@@ -31,7 +31,11 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     Future.microtask(() => refresh());
   }
 
-  Future<void> refresh({bool change = false, String? visit}) async {
+  Future<void> refresh({
+    bool change = false,
+    String? visit,
+    Map<String, String>? correction,
+  }) async {
     if (!mounted) return;
     final api = ref.read(apiProvider);
     setState(() {
@@ -40,11 +44,19 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       record = null;
     });
     try {
+      if (correction != null) {
+        await api.correctDeparture(
+          widget.branch.id,
+          widget.student.id,
+          visit!,
+          correction,
+        );
+      }
       record = await api.attendance(
         widget.branch.id,
         widget.student.id,
         key: change ? const Uuid().v4() : null,
-        visit: visit,
+        visit: change ? visit : null,
       );
     } on DioException catch (e) {
       if (!mounted) return;
@@ -57,7 +69,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
         409 => 'The attendance status or reservation changed. Refresh to check the latest visit.',
         429 => 'Wait a minute before refreshing.',
         _ =>
-          change
+          change || correction != null
               ? 'Update unconfirmed. Refresh attendance before trying again.'
               : 'Unable to load attendance. Check your connection.',
       };
@@ -67,6 +79,78 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
           busy = false;
         });
       }
+    }
+  }
+
+  Future<void> correct(Visit visit, {String? decision}) async {
+    final recorded = visit.checkedOut!;
+    const offset = Duration(hours: 5, minutes: 30);
+    DateTime? proposed = visit.proposed;
+    if (decision == null) {
+      final local = recorded.toUtc().add(offset);
+      final day = await showDatePicker(
+        context: context,
+        initialDate: local,
+        firstDate: visit.checkedIn.toUtc().add(offset),
+        lastDate: local,
+      );
+      if (day == null || !mounted) return;
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(local),
+        helpText: 'Actual departure · IST',
+      );
+      if (!mounted || time == null) return;
+      proposed = DateTime.utc(
+        day.year,
+        day.month,
+        day.day,
+        time.hour,
+        time.minute,
+      ).subtract(offset);
+      if (proposed.isBefore(visit.checkedIn) || !proposed.isBefore(recorded)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Choose a time after check-in and before recorded checkout.',
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    final title = switch (decision) {
+      'approved' => 'Approve correction',
+      'rejected' => 'Reject correction',
+      _ => 'Submit correction',
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text('$title?'),
+        content: Text(
+          'Recorded · ${visitTime(recorded)} IST\nRequested · ${visitTime(proposed!)} IST\n\nThe original record will be kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(title),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) {
+      await refresh(
+        visit: visit.id,
+        correction: decision == null
+            ? {'proposed': proposed!.toIso8601String()}
+            : {'decision': decision},
+      );
     }
   }
 
@@ -158,6 +242,32 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                                   ? 'Visit open'
                                   : 'Out · ${visitTime(v.checkedOut!)}',
                             ),
+                            if (v.proposed != null) ...[
+                              Text(
+                                'Earlier departure · ${visitTime(v.proposed!)} IST',
+                              ),
+                              Text('Correction · ${v.decision ?? "pending"}'),
+                              if (widget.branch.role == 'owner' &&
+                                  v.decision == null)
+                                Wrap(
+                                  children: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          correct(v, decision: 'rejected'),
+                                      child: const Text('Reject'),
+                                    ),
+                                    FilledButton.tonal(
+                                      onPressed: () =>
+                                          correct(v, decision: 'approved'),
+                                      child: const Text('Approve'),
+                                    ),
+                                  ],
+                                ),
+                            ] else if (!staff && v.checkedOut != null)
+                              TextButton(
+                                onPressed: () => correct(v),
+                                child: const Text('Report earlier departure'),
+                              ),
                             if (v.needsReview)
                               const Text(
                                 'Past scheduled end · Review required',

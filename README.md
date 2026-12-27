@@ -49,7 +49,7 @@ Choose Owner and switch between Central and Lakeside. Sign out and sign back in 
 
 Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. Closing earlier than opening means the following day in the displayed branch time zone. Equal values are rejected. Saving updates the version and writes an audit event in the same transaction. Other users see the saved hours after refreshing. A stale edit requires refreshing before saving again. The local HTTP test sets Lakeside to the example hours and selects it for Owner.
 
-The local runner applies migrations 002 through 012 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Active or future holds, blocks, reservations and unexpired floating memberships prevent hours changes.
+The local runner applies migrations 002 through 014 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Active or future holds, blocks, reservations and unexpired floating memberships prevent hours changes.
 
 ### Schedule a holiday
 
@@ -100,6 +100,10 @@ The HTTP test creates TEST-FLOAT in Test Annex and persists an overnight booking
 ### Check attendance
 
 Open Students → Attendance on a profile. Reception, managers and owners can start a visit during the student's actual reserved interval. Only the open visit can be checked out. Unclosed or late visits beyond scheduled end are flagged for review. Students can view their own latest 30 visits under My profile. This slice is manual and online only. A scheduled future admission does not authorize early entry. The backend tests use an isolated, currently active reservation for concurrency checks.
+
+### Review an earlier departure
+
+On a closed visit, the linked student can select **Report earlier departure**. Choose a date and time in IST between check-in and recorded checkout. The branch owner can approve or reject the request on the same student's attendance screen. Refresh to see the decision. The original checkout and proposed time remain visible. Approved departures determine late flags. One request and one decision are allowed per visit. This does not change check-in or close an open visit.
 
 ### Check seats
 

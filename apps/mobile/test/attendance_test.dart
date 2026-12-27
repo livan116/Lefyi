@@ -8,6 +8,19 @@ import 'package:material_ui/material_ui.dart';
 class VisitApi extends WorkspaceApi {
   VisitApi() : super('http://localhost/');
   bool entered = false, closed = false;
+  bool pending = false;
+  String? decision;
+  @override
+  Future<void> correctDeparture(
+    String branch,
+    String student,
+    String visit,
+    Map<String, String> body,
+  ) async {
+    expect(visit, 'one');
+    decision = body['decision'];
+  }
+
   @override
   Future<AttendanceRecord> attendance(
     String branch,
@@ -33,6 +46,8 @@ class VisitApi extends WorkspaceApi {
             'checkedIn': '2026-12-01T21:00:00Z',
             'checkedOut': closed ? '2026-12-01T23:00:00Z' : null,
             'needsReview': closed,
+            if (pending) 'proposed': '2026-12-01T22:00:00Z',
+            'decision': decision,
           }),
       ],
     );
@@ -40,8 +55,12 @@ class VisitApi extends WorkspaceApi {
 }
 
 void main() {
-  Future<void> open(WidgetTester tester, String role) async {
-    final api = VisitApi();
+  Future<void> open(
+    WidgetTester tester,
+    String role, {
+    VisitApi? fixture,
+  }) async {
+    final api = fixture ?? VisitApi();
     addTearDown(api.dispose);
     final branch = Branch({
       'id': 'b',
@@ -73,6 +92,30 @@ void main() {
     expect(find.textContaining('Check in ·'), findsNothing);
     expect(find.text('No visits recorded.'), findsOneWidget);
   });
+  testWidgets(
+    'owner confirms an earlier departure and retains the original time',
+    (tester) async {
+      final api = VisitApi()
+        ..entered = true
+        ..closed = true
+        ..pending = true;
+      await open(tester, 'owner', fixture: api);
+      expect(find.text('Correction · pending'), findsOneWidget);
+      await tester.ensureVisible(find.text('Approve'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      expect(api.decision, isNull);
+      await tester.tap(find.text('Approve correction'));
+      await tester.pumpAndSettle();
+      expect(find.text('Correction · approved'), findsOneWidget);
+      expect(find.text('Out · 2026-12-02 04:30'), findsOneWidget);
+      expect(
+        find.text('Earlier departure · 2026-12-02 03:30 IST'),
+        findsOneWidget,
+      );
+    },
+  );
   testWidgets(
     'staff see check-in, checkout and late visit review in branch time',
     (tester) async {

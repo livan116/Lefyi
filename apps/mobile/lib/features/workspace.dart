@@ -443,6 +443,20 @@ class WorkspaceApi {
     return Membership(response.data!);
   }
 
+  Future<void> correctDeparture(
+    String branch,
+    String student,
+    String visit,
+    Map<String, String> body,
+  ) async {
+    await _dio.post<void>(
+      'me/branches/$branch/students/$student/attendance/$visit/correction',
+      data: body,
+      options: _options,
+      cancelToken: _cancel,
+    );
+  }
+
   Future<AttendanceRecord> attendance(
     String branch,
     String student, {

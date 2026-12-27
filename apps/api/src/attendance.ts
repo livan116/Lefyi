@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -6,6 +7,8 @@ import {
 import { Prisma, PrismaClient } from "@prisma/client";
 
 type Visit = {
+  proposed: string | null;
+  decision: string | null;
   id: string;
   checkedIn: string;
   checkedOut: string | null;
@@ -15,11 +18,57 @@ type Visit = {
 const projection = Prisma.sql`v.id,v.seat_used AS seat,
 to_char(v.checked_in AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedIn",
 to_char(v.checked_out AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedOut",
-COALESCE(v.checked_out,statement_timestamp())>v.scheduled_end AS "needsReview"`;
+to_char(c.proposed AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS proposed,c.decision,
+COALESCE(CASE WHEN c.decision='approved' THEN c.proposed END,v.checked_out,statement_timestamp())>v.scheduled_end AS "needsReview"`;
 type Action = { key: string; requestId: string; visit?: string };
 
 export class Attendance {
   constructor(private db: PrismaClient) {}
+  async correction(
+    actor: string,
+    branch: string,
+    student: string,
+    visit: string,
+    request: string,
+    body: unknown,
+  ) {
+    if (!body || typeof body !== "object" || Object.keys(body).length !== 1)
+      throw new BadRequestException();
+    const { proposed, decision } = body as Record<string, unknown>;
+    if (proposed !== undefined) {
+      if (
+        typeof proposed !== "string" ||
+        !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(proposed) ||
+        !Number.isFinite(Date.parse(proposed)) ||
+        new Date(proposed).toISOString() !== proposed ||
+        proposed.startsWith("0000")
+      )
+        throw new BadRequestException();
+    } else if (decision !== "approved" && decision !== "rejected")
+      throw new BadRequestException();
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
+      const [scope] = await tx.$queryRaw<
+        { role: string }[]
+      >`SELECT a.role FROM attendance_session v JOIN branch_access a ON a.branch_id=v.branch_id
+       WHERE v.id=${visit}::uuid AND v.branch_id=${branch}::uuid AND v.student_id=${student}::uuid AND a.principal=${actor} AND a.revoked_at IS NULL`;
+      if (!scope) throw new NotFoundException();
+      if (scope.role !== (proposed !== undefined ? "student" : "owner"))
+        throw new ForbiddenException();
+      if (proposed !== undefined) {
+        const n =
+          await tx.$executeRaw`INSERT INTO departure_correction(visit_id,organization_id,branch_id,student_id,proposed,requested_by,request_id)
+         SELECT id,organization_id,branch_id,student_id,${proposed}::timestamptz,${actor},${request}::uuid FROM attendance_session
+         WHERE id=${visit}::uuid AND checked_in<=${proposed}::timestamptz AND checked_out>${proposed}::timestamptz ON CONFLICT DO NOTHING`;
+        if (!n) throw new ConflictException();
+      } else {
+        const n =
+          await tx.$executeRaw`UPDATE departure_correction SET decision=${decision},decided_by=${actor},decision_request=${request}::uuid,decided_at=now() WHERE visit_id=${visit}::uuid AND decision IS NULL`;
+        if (!n) throw new ConflictException();
+      }
+      return { id: visit };
+    });
+  }
   async visit(actor: string, branch: string, student: string, action?: Action) {
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
@@ -72,7 +121,7 @@ export class Attendance {
       }
       const visits = await tx.$queryRaw<
         Visit[]
-      >`SELECT ${projection} FROM attendance_session v JOIN fixed_membership m ON m.id=v.membership_id AND m.branch_id=v.branch_id AND m.organization_id=v.organization_id
+      >`SELECT ${projection} FROM attendance_session v LEFT JOIN departure_correction c ON c.visit_id=v.id
  WHERE v.organization_id=${org}::uuid AND v.branch_id=${branch}::uuid AND v.student_id=${student}::uuid ORDER BY v.checked_in DESC,v.id DESC LIMIT 30`;
       const seat =
         staff && !profile.archived && !visits.some((v) => !v.checkedOut)
