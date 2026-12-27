@@ -87,6 +87,7 @@ export class Capacity {
     tx: Prisma.TransactionClient,
     s: Scope,
     range: Interval,
+    branch: string,
   ) {
     if (!s.opens || !s.closes || s.zone !== "Asia/Kolkata")
       throw new UnprocessableEntityException();
@@ -96,6 +97,8 @@ export class Capacity {
  shifts AS (SELECT *,a::date-CASE WHEN a::time<o THEN 1 ELSE 0 END AS day FROM bounds)
  SELECT a AT TIME ZONE ${s.zone} AS a,b AT TIME ZONE ${s.zone} AS b FROM shifts
  WHERE a>=day+o AND b<=day+(c<o)::int+c
+ AND NOT EXISTS(SELECT FROM branch_closure WHERE branch_id=${branch}::uuid AND removed_at IS NULL
+ AND closed_on::timestamp<b AND (closed_on+1)::timestamp>a)
  AND (a AT TIME ZONE ${s.zone})>clock_timestamp()
  AND (b AT TIME ZONE ${s.zone})<=now()+interval '366 days'`;
     if (!span) throw new UnprocessableEntityException();
@@ -104,7 +107,7 @@ export class Capacity {
   list(actor: string, branch: string, query: unknown) {
     const range = interval(query);
     return this.run(actor, branch, async (tx, s) => {
-      const { a, b } = await this.window(tx, s, range);
+      const { a, b } = await this.window(tx, s, range, branch);
       return tx.$queryRaw<
         { id: string; label: string; available: boolean }[]
       >`SELECT s.id,s.label,NOT EXISTS (
@@ -136,7 +139,7 @@ export class Capacity {
       };
       const existing = await prior();
       if (existing) return existing;
-      const { a, b } = await this.window(tx, s, range);
+      const { a, b } = await this.window(tx, s, range, branch);
       const [resource] = await tx.$queryRaw<
         unknown[]
       >`SELECT id FROM seat WHERE branch_id=${branch}::uuid AND organization_id=${s.organization}::uuid AND id=${seat}::uuid`;

@@ -26,6 +26,19 @@ void main() {
     final branch = (await api.load(null)).branches
         .singleWhere((b) => b.id == id);
     expect(branch.schedule, '18:00 – 05:00 next day');
+    final holiday = dateLabel(
+      DateTime.now().toUtc().add(const Duration(days: 305)),
+    );
+    final original = await api.closures(id);
+    if (!original.any((c) => c.day == holiday)) {
+      final created = await api.closures(id, close: holiday);
+      final closure = created.singleWhere((c) => c.day == holiday);
+      expect((await api.closures(id)).contains(closure), isTrue);
+      expect(
+        (await api.closures(id, remove: closure.id)).contains(closure),
+        isFalse,
+      );
+    }
     const planKey = 'b0a333e6-9b36-4e56-b39b-57255b75950d';
     final plan = await api.createPlan(branch, {
       'name': 'Annex evenings',

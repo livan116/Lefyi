@@ -140,6 +140,8 @@ void main() {
     }
 
     await press('Owner');
+    await tester.scrollUntilVisible(find.text('Set daily hours'), 120);
+    await tester.pumpAndSettle();
     await press('Set daily hours');
     await press('Save');
     expect(find.textContaining('Use 24-hour'), findsNWidgets(2));

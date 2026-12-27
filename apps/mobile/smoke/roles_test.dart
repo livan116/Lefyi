@@ -43,6 +43,11 @@ void main() {
     }
 
     Future<void> tap(String label) async {
+      if (label == 'Staff invitations') {
+        await visible('Reserved now');
+        await tester.scrollUntilVisible(find.text(label), 150);
+        await tester.pump(const Duration(milliseconds: 400));
+      }
       final control = await visible(label);
       await tester.ensureVisible(control);
       await tester.tap(control);
@@ -72,6 +77,11 @@ void main() {
     await tap('Sign out');
     await central('Student');
     expect(find.text('Checked in'), findsNothing);
+    await tap('Branch holidays');
+    await visible('Full-day closures');
+    expect(find.text('Add holiday'), findsNothing);
+    await tester.pageBack();
+    await visible('Access level');
     await tap('My profile');
     await visible('DEMO-001');
     expect(find.textContaining('TEST-RECEPTION'), findsNothing);

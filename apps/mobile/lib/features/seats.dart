@@ -99,7 +99,7 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
       }
       error = switch (code) {
         409 => 'Seat label already exists. Use a unique label.',
-        422 => 'Choose a future interval within the daily hours. Refresh branch hours if they changed.',
+        422 => 'Choose a future interval within daily hours and check branch holidays.',
         400 => 'Check the label and times.',
         429 => 'Too many requests. Wait a minute before retrying.',
         _ => 'Could not verify availability. Refresh before retrying.',

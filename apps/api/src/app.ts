@@ -31,6 +31,7 @@ import { Attendance } from "./attendance";
 import { parseHours } from "./hours";
 import { setupBranch } from "./branch-setup";
 import { Staff } from "./staff";
+import { Closures } from "./closures";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
 
@@ -45,7 +46,39 @@ class DirectoryController {
     @Inject("identity") private auth: Identity,
     private store: Workspaces,
     private capacity: Capacity,
+    private closures: Closures,
   ) {}
+  @Get("branches/:id/closures")
+  async days(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.closures.list(await this.auth.verify(bearer(header)), id);
+  }
+  @Put("branches/:id/closures/:day")
+  async closeDay(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Param("day") day: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.closures.list(await this.auth.verify(bearer(header)), id, {
+      day,
+      request: res.get("X-Request-Id")!,
+    });
+  }
+  @Delete("branches/:id/closures/:closure")
+  async reopen(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Param("closure", new ParseUUIDPipe({ version: "4" })) remove: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.closures.list(await this.auth.verify(bearer(header)), id, {
+      remove,
+      request: res.get("X-Request-Id")!,
+    });
+  }
   @Get("branches/:id/dashboard")
   async dashboard(
     @Headers("authorization") header: string,
@@ -462,6 +495,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
     providers: [
       { provide: "identity", useValue: identity },
       { provide: Workspaces, useValue: store },
+      { provide: Closures, useValue: new Closures(store.db) },
       { provide: Staff, useValue: new Staff(store.db) },
       { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: Students, useValue: new Students(store.db) },

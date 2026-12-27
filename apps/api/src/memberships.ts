@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { parseHours } from "./hours";
+import { checkClosures } from "./closures";
 
 type Plan = {
   id: string;
@@ -212,6 +213,14 @@ export class Memberships {
         unknown[]
       >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+${366 - plan.days}::int`;
       if (!eligible) throw new UnprocessableEntityException();
+      await checkClosures(
+        tx,
+        branch,
+        start,
+        plan.days,
+        plan.closes,
+        plan.opens,
+      );
       const items = await tx.$queryRaw<
         { id: string; label: string }[]
       >`WITH slots AS (
@@ -310,6 +319,14 @@ export class Memberships {
         unknown[]
       >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+${366 - plan.days}::int`;
       if (!eligible) throw new UnprocessableEntityException();
+      await checkClosures(
+        tx,
+        branch,
+        start,
+        plan.days,
+        plan.closes,
+        plan.opens,
+      );
       const [saved] = await tx.$queryRaw<
         Membership[]
       >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id,plan_id,plan_name)

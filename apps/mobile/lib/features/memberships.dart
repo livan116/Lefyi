@@ -113,7 +113,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         return;
       }
       error = switch (status) {
-        422 => 'Choose a start date that fits the plan in the next year.',
+        422 => 'Choose dates within the next year that avoid branch holidays.',
         409 => 'Refresh the branch to check the current plan and hours.',
         429 => 'Try again in a minute.',
         _ =>

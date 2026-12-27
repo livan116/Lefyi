@@ -43,7 +43,11 @@ Choose Owner and switch between Central and Lakeside. Sign out and sign back in 
 
 Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. Closing earlier than opening means the following day in the displayed branch time zone. Equal values are rejected. Saving updates the version and writes an audit event in the same transaction. Other users see the saved hours after refreshing. A stale edit requires refreshing before saving again. The local HTTP test sets Lakeside to the example hours and selects it for Owner.
 
-The local runner applies migrations 002 through 011 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Active or future holds, blocks, reservations and unexpired floating memberships prevent hours changes.
+The local runner applies migrations 002 through 012 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Active or future holds, blocks, reservations and unexpired floating memberships prevent hours changes.
+
+### Schedule a holiday
+
+Open Branch holidays to see full-day closures in the selected branch. Owners can add or reopen future dates. A closure starts at local midnight and ends at the next midnight. A session ending exactly when the holiday starts remains valid. A session continuing into the holiday conflicts. The server rejects closures affecting reservations, active holds or floating access and rejects new bookings that would overlap a closure.
 
 ### Add a branch
 

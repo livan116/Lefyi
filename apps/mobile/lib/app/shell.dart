@@ -10,6 +10,7 @@ import '../features/students.dart';
 import '../features/dashboard.dart';
 import '../features/branch_setup.dart';
 import '../features/staff.dart';
+import '../features/closures.dart';
 
 ThemeData theme(bool dark) {
   final scheme =
@@ -167,6 +168,11 @@ class Shell extends ConsumerWidget {
             if (branch.role != 'student') Dashboard(branch),
             const SizedBox(height: 12),
             Text(branch.schedule, style: text.titleMedium),
+            TextButton.icon(
+              onPressed: () => openPage(ClosuresPage(branch)),
+              icon: const Icon(Icons.event_busy),
+              label: const Text('Branch holidays'),
+            ),
             if (branch.role == 'owner')
               TextButton.icon(
                 icon: const Icon(Icons.schedule),

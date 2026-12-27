@@ -681,6 +681,58 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await t.test(
+    "holidays use local midnight and protect overnight sessions",
+    async () => {
+      const root = path + "/" + branches[0].id;
+      const url = root + "/closures";
+      const day = (n: number) =>
+        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const close = (n: number, token = owner) =>
+        http.put(url + "/" + day(n)).set("Authorization", token);
+      await close(200, staff).expect(403);
+      await close(200, student).expect(403);
+      await close(100).expect(409);
+      await close(152).expect(409);
+      await close(367).expect(422);
+      const closed = (await close(200).expect(200)).body;
+      assert.equal(closed.length, 1);
+      assert.deepEqual((await close(200).expect(200)).body, closed);
+      assert.deepEqual(
+        (await http.get(url).set("Authorization", student).expect(200)).body,
+        closed,
+      );
+      const interval = (end: string) => ({
+        start: day(199) + "T23:00",
+        end: day(200) + "T" + end,
+      });
+      const availability = (end: string) =>
+        http
+          .get(root + "/seats")
+          .query(interval(end))
+          .set("Authorization", staff);
+      const [seat] = (await availability("00:00").expect(200)).body;
+      await availability("00:01").expect(422);
+      const hold = () =>
+        http
+          .post(root + "/seats/" + seat.id + "/holds")
+          .set("Authorization", staff)
+          .set("Idempotency-Key", randomUUID())
+          .send(interval("01:00"));
+      await hold().expect(422);
+      await http
+        .get(root + "/students/weekly-seats")
+        .query({ start: day(193) })
+        .set("Authorization", owner)
+        .expect(422);
+      const remove = (token: string) =>
+        http.delete(url + "/" + closed[0].id).set("Authorization", token);
+      await remove(staff).expect(403);
+      await remove(owner).expect(200);
+      await hold().expect(201);
+      await close(200).expect(409);
+    },
+  );
+  await t.test(
     "owner provisions exactly one isolated branch and seat inventory",
     async () => {
       const org = branches[0].organizationId;

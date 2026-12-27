@@ -69,6 +69,8 @@ class StaffInvite {
   final DateTime expires;
 }
 
+typedef Closure = ({String id, String day});
+
 class WorkspaceApi {
   WorkspaceApi(String base)
     : _dio = Dio(
@@ -84,6 +86,33 @@ class WorkspaceApi {
   String? _token;
   bool _recruit = false;
   bool get recruit => _recruit;
+  Future<List<Closure>> closures(
+    String branch, {
+    String? close,
+    String? remove,
+  }) async {
+    final path = 'me/branches/$branch/closures';
+    final options = _options;
+    options.method = close != null
+        ? 'PUT'
+        : remove != null
+        ? 'DELETE'
+        : 'GET';
+    final result = await _dio.request<List<dynamic>>(
+      close != null
+          ? '$path/$close'
+          : remove != null
+          ? '$path/$remove'
+          : path,
+      options: options,
+      cancelToken: _cancel,
+    );
+    return result.data!
+        .cast<Map<String, dynamic>>()
+        .map((x) => (id: x['id'] as String, day: x['day'] as String))
+        .toList();
+  }
+
   bool get signedIn => _token != null;
   Options get _options => Options(headers: {'Authorization': 'Bearer $_token'});
   Future<void> login(String actor) async {
