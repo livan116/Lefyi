@@ -314,6 +314,17 @@ export async function local() {
         readFileSync("migrations/025_checkout_returns.sql", "utf8"),
       );
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regprocedure('public.collection_report(uuid,date,date)') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(
+        readFileSync("migrations/026_collection_report.sql", "utf8"),
+      );
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

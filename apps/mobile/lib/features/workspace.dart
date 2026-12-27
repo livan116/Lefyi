@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'student.dart';
+import 'collection_report.dart';
 
 class Branch {
   Branch(Map<String, dynamic> data)
@@ -659,6 +660,20 @@ class WorkspaceApi {
             data: change,
           );
     return DailyCash(response.data!);
+  }
+
+  Future<CollectionReport> collections(
+    String branch,
+    String from,
+    String to,
+  ) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/collections',
+      queryParameters: {'from': from, 'to': to},
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return CollectionReport(response.data!);
   }
 
   Future<BranchSummary> dashboard(String branch) async {

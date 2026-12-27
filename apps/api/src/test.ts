@@ -1350,6 +1350,76 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await t.test(
+    "owner collection report separates branch days, staff and simulator without exposing identities",
+    async () => {
+      const dates = (
+        await admin.query(
+          "SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date::text AS today, ((now() AT TIME ZONE 'Asia/Kolkata')::date-1)::text AS yesterday",
+        )
+      ).rows[0];
+      const { today, yesterday } = dates;
+      const report = (
+        token: string,
+        from = yesterday,
+        to = today,
+        branch = branches[0].id,
+      ) =>
+        http
+          .get(path + "/" + branch + "/collections")
+          .query({ from, to })
+          .set("Authorization", token);
+      await report(staff).expect(404);
+      await report(student).expect(404);
+      await report(owner, today, yesterday).expect(400);
+      await report(owner, "2026-02-30", "2026-03-01").expect(400);
+      await report(owner, "2026-01-01", "2026-04-03").expect(400);
+      await report(owner, today, today, randomUUID()).expect(404);
+      await report(owner, today, today, lake).expect(404);
+      assert.deepEqual(
+        (await report(owner, "2000-01-01", "2000-01-01").expect(200)).body.rows,
+        [],
+      );
+      const all = (await report(owner).expect(200)).body;
+      assert.equal(all.zone, "Asia/Kolkata");
+      assert.doesNotMatch(
+        JSON.stringify(all),
+        /demo:|reference|studentId|membershipId/,
+      );
+      const rows: {
+        day: string;
+        label: string;
+        returnedPaise: number;
+        cashPaise: number;
+        manualPaise: number;
+        simulatedPaise: number;
+      }[] = all.rows;
+      const current = rows.filter((r) => r.day === today);
+      assert.deepEqual(
+        (await report(owner, today, today).expect(200)).body.rows,
+        current,
+      );
+      assert.equal(
+        current.reduce((n, r) => n + r.cashPaise - r.returnedPaise, 0),
+        40225,
+      );
+      assert.equal(current.find((r) => r.label === "Owner")?.returnedPaise, 75);
+      assert.equal(
+        current.find((r) => r.label === "Online simulator")?.simulatedPaise,
+        49805,
+      );
+      assert.equal(
+        rows.find((r) => r.day === yesterday && r.label === "Staff")
+          ?.manualPaise,
+        30000,
+      );
+      assert.equal(
+        rows.find((r) => r.day === yesterday && r.label === "Online simulator")
+          ?.simulatedPaise,
+        19805,
+      );
+    },
+  );
+  await t.test(
     "floating sessions assign one real seat and protect other profiles",
     async () => {
       const root = path + "/" + branches[0].id + "/students";

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'workspace.dart';
+import 'report_page.dart';
 import 'student.dart' show hallPrice;
 
 final dashboardProvider = FutureProvider.autoDispose
@@ -170,6 +171,16 @@ class Dashboard extends ConsumerWidget {
                   Text(
                     'Includes scheduled memberships',
                     style: theme.textTheme.bodySmall,
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.calendar_month),
+                    label: const Text('Collections by date and staff'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReportPage(branch),
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -61,21 +61,43 @@ function parse(body: unknown) {
     throw new BadRequestException();
   return { amountPaise, expectedPaise };
 }
+function validDay(day: unknown): day is string {
+  return (
+    typeof day === "string" &&
+    /^\d{4}-\d\d-\d\d$/.test(day) &&
+    Number.isFinite(Date.parse(day)) &&
+    new Date(day).toISOString().slice(0, 10) === day &&
+    !day.startsWith("0000")
+  );
+}
 export class Collections {
   constructor(private db: PrismaClient) {}
+  report(actor: string, branch: string, query: Record<string, unknown>) {
+    const { from, to } = query;
+    if (
+      Object.keys(query).length !== 2 ||
+      !validDay(from) ||
+      !validDay(to) ||
+      from > to ||
+      Date.parse(to) - Date.parse(from) > 91 * 86400000
+    )
+      throw new BadRequestException();
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
+      const [{ data }] = await tx.$queryRaw<
+        { data: object | null }[]
+      >`SELECT collection_report(${branch}::uuid,${from}::date,${to}::date) AS data`;
+      if (!data) throw new NotFoundException();
+      return data;
+    });
+  }
   register(
     actor: string,
     branch: string,
     day: string,
     edit?: { body: unknown; request: string },
   ) {
-    if (
-      !/^\d{4}-\d\d-\d\d$/.test(day) ||
-      !Number.isFinite(Date.parse(day)) ||
-      new Date(day).toISOString().slice(0, 10) !== day ||
-      day.startsWith("0000")
-    )
-      throw new BadRequestException();
+    if (!validDay(day)) throw new BadRequestException();
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
       const [access] = await tx.$queryRaw<

@@ -52,6 +52,18 @@ class DirectoryController {
     private closures: Closures,
     private collections: Collections,
   ) {}
+  @Get("branches/:id/collections")
+  async report(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.collections.report(
+      await this.auth.verify(bearer(header)),
+      id,
+      query,
+    );
+  }
   @Get("branches/:id/register/:day")
   async register(
     @Headers("authorization") header: string,

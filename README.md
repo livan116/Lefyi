@@ -73,6 +73,12 @@ The owner and reception home screen displays a timestamped branch snapshot. Rese
 
 The owner breakdown separates gross cash received, cash returned, net cash, manually matched UPI and simulated online credits. Each entry counts on its posting day in branch time, including refunds for earlier payments. Pending transfers and payments held for review do not count. These are collection figures, not recognized revenue.
 
+### Review staff collections
+
+As Owner, open **Collections by date and staff** on the branch dashboard. The report opens on the last seven days including today. Pick up to 92 consecutive dates. Expand a collector to see cash received, cash returned, matched UPI and entry count. A refund appears against the person who recorded it. Matched UPI appears against the original reporter on the date of approval.
+
+Net collections equal cash received minus cash returned plus matched UPI. The online simulator is separate. Pending transfers, drawer expenses and withdrawals do not change this figure. Use **Save daily CSV** to refresh permissions and save one row per posting day and collector in INR. The CSV omits login identifiers, student details and transfer references. Treat it as private financial data.
+
 ### Check student profiles
 
 Use only fictional data. In Central, choose Staff → Students → Add student. Enter a branch-specific code and a name. The optional Indian mobile number is unverified and does not link a login. Reopen the row to edit or archive it. Select Archived to restore a profile. The search field accepts names or codes and returns 25 students at a time. Submit with the search icon or keyboard. Students with upcoming or active sessions cannot be archived.

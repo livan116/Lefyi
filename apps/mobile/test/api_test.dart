@@ -199,6 +199,11 @@ void main() {
     expect(metrics.returnedToday, greaterThanOrEqualTo(0));
     expect(metrics.manualToday, greaterThanOrEqualTo(0));
     expect(metrics.simulatedToday, greaterThanOrEqualTo(0));
+    final dayOfReport = metrics.updated.substring(0, 10);
+    final report = await api.collections(id, dayOfReport, dayOfReport);
+    expect(report.total.cash - report.total.returned, metrics.cashToday);
+    expect(report.total.manual, metrics.manualToday);
+    expect(report.total.simulated, metrics.simulatedToday);
     await api.logout();
     await api.login('staff');
     expect((await api.load(null)).branches.any((b) => b.id == id), isFalse);
