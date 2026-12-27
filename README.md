@@ -91,6 +91,14 @@ After a timeout, use **Retry same entry** to reuse the original key. If you leav
 
 Select **Save receipt** below a cash entry to download a UTF-8 text copy. Choose a private destination. The copy contains the branch, plan, invoice and receipt numbers, amount, timestamp and balance immediately after that payment. It omits contact details. Saved copies remain on the device after sign-out.
 
+### Review a manual UPI transfer
+
+Use synthetic data only. As Staff, open a priced membership with an outstanding amount and choose **Balance and receipts → Report UPI transfer**. Enter a positive amount and a fictional 12-digit reference. The length is a sandbox convention. Never enter a PIN or account credentials. Pending reports leave the balance unchanged.
+
+As Owner, open the same invoice. Review the amount and reference against the hall's own records before choosing **Match credit** or **Reject**. The demo has no bank connection. Matching issues a manual receipt and reduces dues once. A rejected report stays in history and releases its reference for correction. If another payment reduces the balance below the reported amount, the server blocks matching. Resolve the discrepancy separately.
+
+Students can see matched receipts without internal transfer references. The daily drawer and owner cash totals include cash only. Use the latest client for manual transfers because older builds label all receipts as cash.
+
 ### Close a day
 
 As Owner, choose **Daily cash close** on the branch home screen. Select a completed IST day. Record any cash spent on supplies, maintenance or utilities, and any withdrawals, before staff count the drawer. These entries are permanent. Check the list after a connection failure before entering another amount.

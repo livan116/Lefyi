@@ -238,6 +238,78 @@ void main() {
     expect((await api.attendance(branch, own.id)).eligibleSeat, isNull);
     await api.logout();
   }, skip: endpoint.isEmpty ? 'Requires the local demo API' : false);
+  test(
+    'staff report a manual transfer and the owner matches it once',
+    () async {
+      final api = WorkspaceApi(endpoint);
+      addTearDown(api.dispose);
+      await api.login('owner');
+      final branch = (await api.load(null)).branches
+          .firstWhere((b) => b.name == 'Central');
+      final id = branch.id;
+      const code = 'TEST-UPI';
+      final student =
+          (await api.students(
+            id,
+            query: code,
+            archived: false,
+          )).items.where((s) => s.code == code).firstOrNull ??
+          await api.createStudent(
+            id,
+            code,
+            'Test Transfer',
+            null,
+            const Uuid().v4(),
+          );
+      final previous = await api.memberships(id, student.id);
+      String bill;
+      if (previous.isEmpty) {
+        final plan = await api.createPlan(branch, {
+          'name': 'Transfer test',
+          'opens': branch.opens!,
+          'closes': branch.closes!,
+          'days': 1,
+          'pricePaise': 25000,
+        }, 'be3666ac-0534-4c4e-b08f-e91582d9fa37');
+        final day = dateLabel(
+          DateTime.now().toUtc().add(const Duration(days: 45)),
+        );
+        bill = (await api.admit(
+          branch,
+          student.id,
+          null,
+          day,
+          const Uuid().v4(),
+          planId: plan.id,
+        )).id;
+      } else {
+        bill = previous.first.id;
+      }
+      await api.logout();
+      await api.login('staff');
+      final report = await api.transfer(id, student.id, bill, (
+        key: '52c19df0-9d51-4108-8e90-253604357160',
+        body: <String, Object>{
+          'amountPaise': 12500,
+          'reference': '000000042001',
+        },
+      ));
+      final item = report.transfers.single;
+      expect(item.reference, '000000042001');
+      if (item.status == 'pending') expect(report.due, 25000);
+      await api.logout();
+      await api.login('owner');
+      final reviewed = await api.transfer(id, student.id, bill, (
+        key: '972a1ac2-9715-4a4a-98ca-4627353a8431',
+        body: <String, Object>{'transferId': item.id, 'decision': 'matched'},
+      ));
+      expect(reviewed.receipts.single.manualUpi, isTrue);
+      expect(reviewed.due, 12500);
+      expect(reviewed.transfers.single.status, 'matched');
+      await api.logout();
+    },
+    skip: endpoint.isEmpty ? 'Requires the local demo API' : false,
+  );
   test('reception registers a sample student and the owner sees it after signing in', () async {
     final api = WorkspaceApi(endpoint);
     addTearDown(api.dispose);

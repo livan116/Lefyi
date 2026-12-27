@@ -91,7 +91,7 @@ export class Workspaces {
             'outstandingPaise',coalesce(sum(m.price_paise-coalesce(p.paid,0)),0))
           FROM fixed_membership m LEFT JOIN LATERAL (
             SELECT sum(c.amount) AS paid,
-             sum(c.amount) FILTER(WHERE c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS today
+             sum(c.amount) FILTER(WHERE c.transfer_id IS NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS today
             FROM hall_cash c WHERE c.membership_id=m.id
           ) p ON true
           WHERE m.branch_id=b.id AND m.organization_id=b.organization_id AND m.price_paise>0

@@ -27,6 +27,8 @@ jobs:
       - name: Check TypeScript formatting
         working-directory: apps/api
         run: npx prettier --check src
+      - name: Parse OpenAPI YAML
+        run: apps/api/node_modules/.bin/prettier packages/contracts/openapi.yaml > /dev/null
       - name: Isolated PostgreSQL integration tests
         working-directory: apps/api
         run: |

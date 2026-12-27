@@ -9,6 +9,18 @@ import 'package:lefyi/features/workspace.dart';
 class BillingApi extends WorkspaceApi {
   BillingApi() : super('http://localhost/');
   final entries = <CashEntry>[];
+  final reports = <TransferAction>[];
+  @override
+  Future<HallInvoice> transfer(
+    String branch,
+    String student,
+    String membership,
+    TransferAction action,
+  ) async {
+    reports.add(action);
+    return invoice(branch, student, membership);
+  }
+
   @override
   Future<HallInvoice> invoice(
     String branch,
@@ -24,6 +36,15 @@ class BillingApi extends WorkspaceApi {
     }
     return HallInvoice({
       'invoiceNumber': 'H-one',
+      'transfers': [
+        if (reports.isNotEmpty)
+          {
+            'id': 'report',
+            'reportedAt': '2026-12-01T10:00:00Z',
+            ...reports.first.body,
+            'status': reports.last.body['decision'] ?? 'pending',
+          },
+      ],
       'totalPaise': 49905,
       'paidPaise': cash?.amount ?? 0,
       'duePaise': 49905 - (cash?.amount ?? 0),
@@ -41,9 +62,13 @@ class BillingApi extends WorkspaceApi {
 }
 
 void main() {
-  Future<BillingApi> open(WidgetTester tester, String role) async {
-    final api = BillingApi();
-    addTearDown(api.dispose);
+  Future<BillingApi> open(
+    WidgetTester tester,
+    String role, {
+    BillingApi? fixture,
+  }) async {
+    final api = fixture ?? BillingApi();
+    if (fixture == null) addTearDown(api.dispose);
     final branch = Branch({
       'id': 'b',
       'name': 'Central',
@@ -75,7 +100,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [apiProvider.overrideWithValue(api)],
-        child: MaterialApp(home: InvoicePage(branch, student, m)),
+        child: MaterialApp(
+          home: InvoicePage(branch, student, m, key: ValueKey(role)),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -86,7 +113,50 @@ void main() {
     await open(tester, 'student');
     expect(find.text('₹499.05'), findsOneWidget);
     expect(find.text('Record cash'), findsNothing);
+    expect(find.text('Report UPI transfer'), findsNothing);
   });
+  testWidgets(
+    'UPI reports retain leading zeroes and require an owner confirmation',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 850);
+      addTearDown(tester.view.reset);
+      final api = await open(tester, 'staff');
+      Future<void> press(String text) async {
+        final target = find.text(text);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await press('Report UPI transfer');
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.first, '99.05');
+      await tester.enterText(fields.last, '1234');
+      await press('Send for review');
+      expect(api.reports, isEmpty);
+      await tester.enterText(fields.last, '001234567890');
+      await press('Send for review');
+      expect(api.reports.single.body, {
+        'reference': '001234567890',
+        'amountPaise': 9905,
+      });
+      expect(find.text('Match credit'), findsNothing);
+      expect(find.text('₹499.05'), findsOneWidget);
+      await open(tester, 'owner', fixture: api);
+      await press('Match credit');
+      expect(api.reports.length, 1);
+      await press('I checked the credit');
+      expect(api.reports.last.body, {
+        'decision': 'matched',
+        'transferId': 'report',
+      });
+    },
+  );
   testWidgets(
     'staff reject overpayment and preserve the cash key after a timeout',
     (tester) async {

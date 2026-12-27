@@ -853,7 +853,136 @@ test("isolated directory and persistent preference", async (t) => {
           seatId: null,
         })
         .expect(409);
-      await book(date(103)).expect(201);
+      const second = (await book(date(103)).expect(201)).body;
+      await t.test(
+        "manual UPI requires a separate owner match and stays out of cash",
+        async () => {
+          const endpoint =
+            root + "/" + profile.id + "/memberships/" + second.id + "/invoice";
+          const action = (
+            token: string,
+            body: object,
+            nonce = randomUUID(),
+            url = endpoint,
+          ) =>
+            http
+              .post(url + "/transfers")
+              .set("Authorization", token)
+              .set("Idempotency-Key", nonce)
+              .send(body);
+          const summary = async () =>
+            (
+              await http
+                .get(path + "/" + branches[0].id + "/dashboard")
+                .set("Authorization", owner)
+                .expect(200)
+            ).body.finances;
+          const report = { amountPaise: 30000, reference: "001234567890" };
+          await action(owner, report).expect(403);
+          await action(student, report).expect(403);
+          await action(staff, { ...report, reference: "invalid" }).expect(400);
+          await action(
+            staff,
+            report,
+            randomUUID(),
+            endpoint.replace(branches[0].id, lake),
+          ).expect(404);
+          const key = randomUUID();
+          const pending = (await action(staff, report, key).expect(200)).body;
+          assert.equal(pending.duePaise, 49905);
+          assert.equal(pending.receipts.length, 0);
+          assert.equal(pending.transfers[0].status, "pending");
+          assert.deepEqual(
+            (await action(staff, report, key).expect(200)).body,
+            pending,
+          );
+          await action(staff, report).expect(409);
+          await action(staff, { ...report, amountPaise: 2 }, key).expect(409);
+          const match = {
+            transferId: pending.transfers[0].id,
+            decision: "matched",
+          };
+          await action(staff, match).expect(403);
+          const nonce = randomUUID();
+          const pair = await Promise.all([
+            action(owner, match, nonce).expect(200),
+            action(owner, match, nonce).expect(200),
+          ]);
+          assert.deepEqual(pair[0].body, pair[1].body);
+          assert.equal(pair[0].body.duePaise, 19905);
+          assert.equal(pair[0].body.receipts.length, 1);
+          await action(owner, { ...match, decision: "rejected" }).expect(409);
+          const own = (
+            await http.get(endpoint).set("Authorization", student).expect(200)
+          ).body;
+          assert.deepEqual(own.transfers, []);
+          assert.equal(own.receipts[0].method, "manual_upi");
+          const file = await http
+            .get(endpoint + "/receipts/" + own.receipts[0].id)
+            .set("Authorization", student)
+            .expect(200);
+          assert.match(file.text, /no provider verification/);
+          assert.ok(!file.text.includes(report.reference));
+          const rejected = (
+            await action(staff, {
+              amountPaise: 100,
+              reference: "000000000123",
+            }).expect(200)
+          ).body;
+          const reject = {
+            transferId: rejected.transfers[0].id,
+            decision: "rejected",
+          };
+          assert.equal(
+            (await action(owner, reject).expect(200)).body.duePaise,
+            19905,
+          );
+          assert.deepEqual(await summary(), {
+            cashTodayPaise: 40000,
+            outstandingPaise: 19905,
+          });
+          await http
+            .post(endpoint + "/cash")
+            .set("Authorization", staff)
+            .set("Idempotency-Key", randomUUID())
+            .send({ amountPaise: 49905, expectedPaise: 49905 })
+            .expect(409);
+          const late = (
+            await action(staff, {
+              amountPaise: 19905,
+              reference: "000000000123",
+            }).expect(200)
+          ).body;
+          const lateId = late.transfers.find(
+            (r: { status: string }) => r.status === "pending",
+          ).id;
+          await http
+            .post(endpoint + "/cash")
+            .set("Authorization", staff)
+            .set("Idempotency-Key", randomUUID())
+            .send({ amountPaise: 100, expectedPaise: 19905 })
+            .expect(200);
+          await action(owner, {
+            transferId: lateId,
+            decision: "matched",
+          }).expect(409);
+          const final = (
+            await action(owner, {
+              transferId: lateId,
+              decision: "rejected",
+            }).expect(200)
+          ).body;
+          assert.equal(final.duePaise, 19805);
+          assert.deepEqual(
+            final.receipts.map((r: { method: string }) => r.method),
+            ["cash", "manual_upi"],
+          );
+          await admin.query(
+            "UPDATE hall_cash SET recorded_at=date_trunc('day',now(),'Asia/Kolkata')-interval '1 second' WHERE transfer_id=$1",
+            [match.transferId],
+          );
+        },
+      );
     },
   );
   await t.test(
@@ -1290,6 +1419,7 @@ test("isolated directory and persistent preference", async (t) => {
           "hall_cash",
           "cash_close",
           "drawer_entry",
+          "hall_transfer",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

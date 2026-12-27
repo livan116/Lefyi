@@ -265,6 +265,15 @@ export async function local() {
     ) {
       await admin.query(readFileSync("migrations/020_drawer.sql", "utf8"));
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.hall_transfer') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(readFileSync("migrations/021_transfers.sql", "utf8"));
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

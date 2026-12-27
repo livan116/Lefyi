@@ -55,15 +55,30 @@ class ShiftPlan {
 }
 
 typedef CashEntry = ({int amount, int expected, String key});
+typedef TransferAction = ({String key, Map<String, Object> body});
+
+class TransferReport {
+  TransferReport(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      reference = data['reference'] as String,
+      amount = data['amountPaise'] as int,
+      status = data['status'] as String,
+      reported = DateTime.parse(data['reportedAt'] as String);
+  final String id, reference, status;
+  final int amount;
+  final DateTime reported;
+}
 
 class HallReceipt {
   HallReceipt(Map<String, dynamic> data)
     : id = data['id'] as String,
       amount = data['amountPaise'] as int,
       remaining = data['balancePaise'] as int,
+      manualUpi = data['method'] == 'manual_upi',
       recorded = DateTime.parse(data['recordedAt'] as String);
   final String id;
   final int amount, remaining;
+  final bool manualUpi;
   final DateTime recorded;
 }
 
@@ -73,6 +88,10 @@ class HallInvoice {
       total = data['totalPaise'] as int,
       paid = data['paidPaise'] as int,
       due = data['duePaise'] as int,
+      transfers = (data['transfers'] as List? ?? [])
+          .cast<Map<String, dynamic>>()
+          .map(TransferReport.new)
+          .toList(),
       receipts = (data['receipts'] as List)
           .cast<Map<String, dynamic>>()
           .map(HallReceipt.new)
@@ -80,6 +99,7 @@ class HallInvoice {
   final String number;
   final int total, paid, due;
   final List<HallReceipt> receipts;
+  final List<TransferReport> transfers;
 }
 
 class Membership {

@@ -533,6 +533,36 @@ paths:
             text/plain:
               schema: {type: string}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/transfers:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/RequestKey'}
+    post:
+      operationId: reportOrReviewManualUpi
+      description: Staff or managers report an unverified transfer. Only the owner may match or reject it. Matching applies the reported amount once and issues a manual receipt. No provider verification occurs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [amountPaise, reference]
+                  properties:
+                    amountPaise: {type: integer, minimum: 1, maximum: 99999999}
+                    reference: {type: string, pattern: '^[0-9]{12}$'}
+                - type: object
+                  additionalProperties: false
+                  required: [transferId, decision]
+                  properties:
+                    transferId: {type: string, format: uuid}
+                    decision: {type: string, enum: [matched, rejected]}
+      responses:
+        '200': {$ref: '#/components/responses/HallInvoice'}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/cash:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -588,7 +618,7 @@ paths:
                 planId: {type: string, format: uuid}
                 branchVersion: {type: integer, minimum: 1}
                 start: {type: string, format: date}
-                  seatId: {type: [string, 'null'], format: uuid, description: Null grants floating access without a reservation}
+                seatId: {type: [string, 'null'], format: uuid, description: Null grants floating access without a reservation}
       responses:
         '201':
           description: Saved admission or matching replay, owner only
@@ -805,12 +835,12 @@ components:
                   variancePaise: {type: integer}
                   decision: {type: [string, 'null'], enum: [accepted, investigate, null]}
     HallInvoice:
-      description: Hall invoice and cash receipts in INR paise, newest first
+      description: Hall invoice and receipts in INR paise, newest first
       content:
         application/json:
           schema:
             type: object
-            required: [invoiceNumber, totalPaise, paidPaise, duePaise, status, receiptId, receipts]
+            required: [invoiceNumber, totalPaise, paidPaise, duePaise, status, receiptId, receipts, transfers]
             properties:
               invoiceNumber: {type: string}
               totalPaise: {type: integer}
@@ -818,12 +848,25 @@ components:
               duePaise: {type: integer}
               status: {type: string, enum: [unpaid, partial, paid]}
               receiptId: {type: [string, 'null'], format: uuid}
+              transfers:
+                type: array
+                description: Manual reports visible to authorized branch personnel. Always empty for students.
+                items:
+                  type: object
+                  required: [id, amountPaise, reference, status, reportedAt]
+                  properties:
+                    id: {type: string, format: uuid}
+                    amountPaise: {type: integer}
+                    reference: {type: string}
+                    status: {type: string, enum: [pending, matched, rejected]}
+                    reportedAt: {type: string, format: date-time}
               receipts:
                 type: array
                 items:
                   type: object
-                  required: [id, amountPaise, balancePaise, recordedAt]
+                  required: [id, amountPaise, balancePaise, recordedAt, method]
                   properties:
+                    method: {type: string, enum: [cash, manual_upi]}
                     id: {type: string, format: uuid}
                     amountPaise: {type: integer}
                     balancePaise: {type: integer}

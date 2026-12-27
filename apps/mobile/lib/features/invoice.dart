@@ -62,6 +62,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
   }
 
   CashEntry? retry;
+  TransferAction? retryTransfer;
   final amount = TextEditingController();
   final form = GlobalKey<FormState>();
   @override
@@ -76,7 +77,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     super.dispose();
   }
 
-  Future<void> load([CashEntry? entry]) async {
+  Future<void> load([CashEntry? entry, TransferAction? action]) async {
     if (!mounted) return;
     setState(() {
       busy = true;
@@ -84,17 +85,24 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       invoice = null;
     });
     try {
-      final data = await ref
-          .read(apiProvider)
-          .invoice(
-            widget.branch.id,
-            widget.student.id,
-            widget.membership.id,
-            cash: entry,
-          );
+      final api = ref.read(apiProvider);
+      final data = action != null
+          ? await api.transfer(
+              widget.branch.id,
+              widget.student.id,
+              widget.membership.id,
+              action,
+            )
+          : await api.invoice(
+              widget.branch.id,
+              widget.student.id,
+              widget.membership.id,
+              cash: entry,
+            );
       if (!mounted) return;
       amount.clear();
       invoice = data;
+      retryTransfer = null;
       retry = null;
       if (entry != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -104,12 +112,16 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     } on DioException catch (e) {
       if (!mounted) return;
       final code = e.response?.statusCode;
+      retryTransfer = null;
       retry = null;
       if (code == 409) {
         error = 'The balance changed or this payment conflicts with another entry. Refresh and review receipts before continuing.';
       } else if ([401, 403, 404].contains(code)) {
         error =
             'Invoice unavailable. Return to your workspace to check access.';
+      } else if (action != null) {
+        retryTransfer = action;
+        error = 'Transfer update unconfirmed. Retry with the same details or refresh to check its status.';
       } else if (entry != null) {
         retry = entry;
         error = 'Cash entry unconfirmed. Retry the same entry or refresh receipts before recording anything else.';
@@ -118,6 +130,112 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       }
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> report(HallInvoice bill) async {
+    final key = GlobalKey<FormState>();
+    String reference = '';
+    int value = 0;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Report UPI transfer'),
+        content: Form(
+          key: key,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${widget.student.name} · ${widget.student.code}\nDue ${hallPrice(bill.due)}',
+              ),
+              TextFormField(
+                decoration: const InputDecoration(
+                  labelText: 'Transfer amount (₹)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (s) {
+                  value = parseHallPrice(s ?? '') ?? 0;
+                  return value > 0 && value <= bill.due
+                      ? null
+                      : 'Enter ₹0.01 to ${hallPrice(bill.due)}.';
+                },
+              ),
+              TextFormField(
+                decoration: const InputDecoration(
+                  labelText: '12-digit reference',
+                ),
+                keyboardType: TextInputType.number,
+                autocorrect: false,
+                enableSuggestions: false,
+                validator: (s) {
+                  reference = s?.trim() ?? '';
+                  return RegExp(r'^[0-9]{12}$').hasMatch(reference)
+                      ? null
+                      : 'Enter the 12-digit reference.';
+                },
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Use a demo reference only. Never enter a PIN. The balance stays unchanged until owner review.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (key.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: const Text('Send for review'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) {
+      await load(null, (
+        key: const Uuid().v4(),
+        body: <String, Object>{'amountPaise': value, 'reference': reference},
+      ));
+    }
+  }
+
+  Future<void> review(TransferReport item, bool match) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(match ? 'Confirm manual match?' : 'Reject report?'),
+        content: Text(
+          '${widget.student.name} · ${widget.student.code}\n${hallPrice(item.amount)} · ${item.reference}\n\n${match ? "Confirm only after checking the hall’s own bank records. This issues a demo receipt without provider verification." : "No receipt will be issued."}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(match ? 'I checked the credit' : 'Confirm rejection'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) {
+      await load(null, (
+        key: const Uuid().v4(),
+        body: <String, Object>{
+          'transferId': item.id,
+          'decision': match ? 'matched' : 'rejected',
+        },
+      ));
     }
   }
 
@@ -183,6 +301,11 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
               ),
+              if (retryTransfer != null)
+                FilledButton(
+                  onPressed: () => load(null, retryTransfer),
+                  child: const Text('Retry transfer update'),
+                ),
               if (retry != null)
                 FilledButton(
                   onPressed: () => load(retry),
@@ -252,8 +375,56 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                 ),
               ],
               const SizedBox(height: 24),
-              Text('Cash receipts', style: theme.textTheme.titleMedium),
-              if (bill.receipts.isEmpty) const Text('No cash recorded.'),
+              if (bill.due > 0 &&
+                  ['staff', 'manager'].contains(widget.branch.role))
+                OutlinedButton(
+                  onPressed: () => report(bill),
+                  child: const Text('Report UPI transfer'),
+                ),
+              if (bill.transfers.isNotEmpty) ...[
+                Text('Manual UPI review', style: theme.textTheme.titleMedium),
+                const Text(
+                  'No provider verification. Pending reports do not reduce the balance.',
+                ),
+                for (final item in bill.transfers)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${hallPrice(item.amount)} · ${item.status}'),
+                          Text('Reference ${item.reference}'),
+                          Text('${visitTime(item.reported)} IST'),
+                          if (item.status == 'pending' &&
+                              widget.branch.role == 'owner')
+                            Wrap(
+                              children: [
+                                TextButton(
+                                  onPressed: () => review(item, false),
+                                  child: const Text('Reject'),
+                                ),
+                                FilledButton.tonal(
+                                  onPressed: item.amount > bill.due
+                                      ? null
+                                      : () => review(item, true),
+                                  child: const Text('Match credit'),
+                                ),
+                              ],
+                            ),
+                          if (item.status == 'pending' &&
+                              item.amount > bill.due)
+                            const Text(
+                              'Amount exceeds current balance. Check the transfer separately.',
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 12),
+              Text('Receipts', style: theme.textTheme.titleMedium),
+              if (bill.receipts.isEmpty) const Text('No receipts issued.'),
               for (final r in bill.receipts)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
@@ -263,6 +434,11 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                       Text(
                         '${hallPrice(r.amount)} · ${visitTime(r.recorded)} IST',
                         style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        r.manualUpi
+                            ? 'Manual UPI · matched by owner without provider verification'
+                            : 'Cash',
                       ),
                       SelectableText('Receipt R-${r.id}'),
                       Text('Balance after payment ${hallPrice(r.remaining)}'),

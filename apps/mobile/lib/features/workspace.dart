@@ -371,6 +371,23 @@ class WorkspaceApi {
     return Uint8List.fromList(response.data!);
   }
 
+  Future<HallInvoice> transfer(
+    String branch,
+    String student,
+    String membership,
+    TransferAction action,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = action.key;
+    final result = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/students/$student/memberships/$membership/invoice/transfers',
+      options: options,
+      cancelToken: _cancel,
+      data: action.body,
+    );
+    return HallInvoice(result.data!);
+  }
+
   Future<HallInvoice> invoice(
     String branch,
     String student,

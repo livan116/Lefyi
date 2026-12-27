@@ -6,7 +6,44 @@ import {
 } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 
-type Payment = { key: string; trace: string; body: unknown };
+type Payment = {
+  key: string;
+  trace: string;
+  body: unknown;
+  transfer?: boolean;
+};
+function parseTransfer(body: unknown, role: string) {
+  if (!body || typeof body !== "object") throw new BadRequestException();
+  const fields = Object.keys(body).sort().join(",");
+  const { amountPaise, reference, transferId, decision } = body as Record<
+    string,
+    unknown
+  >;
+  if (
+    fields === "amountPaise,reference" &&
+    typeof reference === "string" &&
+    /^[0-9]{12}$/.test(reference) &&
+    typeof amountPaise === "number" &&
+    Number.isSafeInteger(amountPaise) &&
+    amountPaise > 0 &&
+    amountPaise <= 99999999
+  ) {
+    if (!["manager", "staff"].includes(role)) throw new ForbiddenException();
+    return { amountPaise, reference, transferId: null, decision: null };
+  }
+  if (
+    fields === "decision,transferId" &&
+    (decision === "matched" || decision === "rejected") &&
+    typeof transferId === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(
+      transferId,
+    )
+  ) {
+    if (role !== "owner") throw new ForbiddenException();
+    return { amountPaise: null, reference: null, transferId, decision };
+  }
+  throw new BadRequestException();
+}
 function parse(body: unknown) {
   if (
     !body ||
@@ -52,7 +89,7 @@ export class Collections {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${branch}::uuid::text,18))`;
       const [total] = await tx.$queryRaw<{ amount: bigint; count: number }[]>`
        SELECT coalesce(sum(c.amount),0) AS amount,count(*)::int AS count FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
-       WHERE m.branch_id=${branch}::uuid AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
+       WHERE m.branch_id=${branch}::uuid AND c.transfer_id IS NULL AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
         AND c.recorded_at<(${day}::date+1)::timestamp AT TIME ZONE ${access.zone}`;
       const cashPaise = Number(total.amount);
       const data = edit?.body as Record<string, unknown> | undefined;
@@ -171,6 +208,7 @@ export class Collections {
       const [row] = await tx.$queryRaw<
         {
           hall: string;
+          upi: boolean;
           branch: string;
           plan: string;
           invoice: string;
@@ -182,7 +220,7 @@ export class Collections {
           end: string;
         }[]
       >`
-        SELECT o.name AS hall,b.name AS branch,m.plan_name AS plan,m.invoice_number AS invoice,c.id AS number,c.amount,
+        SELECT o.name AS hall,b.name AS branch,m.plan_name AS plan,m.invoice_number AS invoice,c.id AS number,c.amount,c.transfer_id IS NOT NULL AS upi,
         c.balance_before-c.amount AS due,to_char(c.recorded_at AT TIME ZONE m.zone,'YYYY-MM-DD HH24:MI:SS') AS recorded,
         to_char(m.first_day,'YYYY-MM-DD') AS first,to_char(m.end_exclusive-1,'YYYY-MM-DD') AS end
         FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
@@ -197,7 +235,9 @@ export class Collections {
       const clean = (value: string) =>
         value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
       return [
-        "LEFYI   /   DEMO CASH RECEIPT",
+        row.upi
+          ? "LEFYI   /   DEMO MANUAL UPI RECEIPT"
+          : "LEFYI   /   DEMO CASH RECEIPT",
         clean(row.hall) + "  /  " + clean(row.branch),
         "",
         "Receipt R-" + row.number,
@@ -206,7 +246,9 @@ export class Collections {
         "",
         clean(row.plan),
         "Session dates " + row.first + " to " + row.end,
-        "Cash received " + money(row.amount),
+        (row.upi
+          ? "UPI manually matched by owner (no provider verification) "
+          : "Cash received ") + money(row.amount),
         "Balance at issue " + money(row.due),
         "",
         "Sandbox only. No tax applied. This is not a tax invoice.",
@@ -230,7 +272,16 @@ export class Collections {
  WHERE m.branch_id=${branch}::uuid AND m.student_id=${student}::uuid AND m.id=${id}::uuid AND m.price_paise>0 AND a.principal=${actor} AND a.revoked_at IS NULL`;
       if (!bill) throw new NotFoundException();
       let receiptId: string | null = null;
-      if (payment) {
+      if (payment?.transfer) {
+        const { amountPaise, reference, transferId, decision } = parseTransfer(
+          payment.body,
+          bill.role,
+        );
+        const [result] = await tx.$queryRaw<
+          { ok: boolean }[]
+        >`SELECT manual_upi(${branch}::uuid,${student}::uuid,${id}::uuid,${payment.key}::uuid,${payment.trace}::uuid,${amountPaise}::int,${reference}::text,${transferId}::uuid,${decision}::text) AS ok`;
+        if (!result.ok) throw new ConflictException();
+      } else if (payment) {
         if (!["owner", "manager", "staff"].includes(bill.role))
           throw new ForbiddenException();
         const { amountPaise, expectedPaise } = parse(payment.body);
@@ -241,15 +292,33 @@ export class Collections {
         if (!result.id) throw new ConflictException();
         receiptId = result.id;
       }
-      const receipts = await tx.$queryRaw<
+      // A concurrent match must appear with its receipt in the same snapshot.
+      const [{ receipts, transfers }] = await tx.$queryRaw<
         {
-          id: string;
-          amountPaise: number;
-          balancePaise: number;
-          recordedAt: Date;
+          receipts: {
+            id: string;
+            amountPaise: number;
+            balancePaise: number;
+            recordedAt: string;
+            method: "cash" | "manual_upi";
+          }[];
+          transfers: {
+            id: string;
+            amountPaise: number;
+            reference: string;
+            reportedAt: string;
+            status: string;
+          }[];
         }[]
       >`
- SELECT id,amount AS "amountPaise",balance_before-amount AS "balancePaise",recorded_at AS "recordedAt" FROM hall_cash WHERE membership_id=${id}::uuid ORDER BY balance_before`;
+        SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
+          'id',id,'amountPaise',amount,'balancePaise',balance_before-amount,'recordedAt',recorded_at,
+          'method',CASE WHEN transfer_id IS NULL THEN 'cash' ELSE 'manual_upi' END) ORDER BY balance_before)
+          FROM hall_cash WHERE membership_id=${id}::uuid),'[]'::jsonb) AS receipts,
+        coalesce((SELECT jsonb_agg(jsonb_build_object(
+          'id',id,'amountPaise',amount,'reference',reference,'reportedAt',reported_at,
+          'status',coalesce(decision,'pending')) ORDER BY reported_at DESC,id)
+          FROM hall_transfer WHERE membership_id=${id}::uuid),'[]'::jsonb) AS transfers`;
       const paidPaise = receipts.reduce((sum, r) => sum + r.amountPaise, 0);
       const duePaise = bill.totalPaise - paidPaise;
       return {
@@ -259,6 +328,7 @@ export class Collections {
         duePaise,
         status: duePaise === 0 ? "paid" : paidPaise ? "partial" : "unpaid",
         receiptId,
+        transfers,
         receipts,
       };
     });
