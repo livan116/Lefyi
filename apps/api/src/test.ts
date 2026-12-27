@@ -443,7 +443,31 @@ test("isolated directory and persistent preference", async (t) => {
           .set("Authorization", owner)
           .set("Idempotency-Key", key);
       const exitKey = randomUUID();
+      const dashboard = (token: string, branch = branches[0].id) =>
+        http
+          .get(path + "/" + branch + "/dashboard")
+          .set("Authorization", token);
+      await dashboard(student).expect(404);
+      await dashboard(staff, lake).expect(404);
+      await dashboard(owner, other.id).expect(404);
+      const snapshot = (await dashboard(staff).expect(200)).body;
+      assert.deepEqual(
+        { ...snapshot, updated: undefined },
+        {
+          updated: undefined,
+          seats: 2,
+          reserved: 1,
+          present: 1,
+          entries: 1,
+          active: 1,
+        },
+      );
+      assert.equal((await dashboard(owner, lake)).body.present, 0);
       const closed = await leave(exitKey).expect(200);
+      const after = (await dashboard(owner).expect(200)).body;
+      assert.equal(after.present, 0);
+      assert.equal(after.reserved, 1);
+      assert.equal(after.entries, 1);
       assert.ok(closed.body.visits[0].checkedOut);
       assert.deepEqual((await leave(exitKey).expect(200)).body, closed.body);
       await leave(randomUUID()).expect(409);

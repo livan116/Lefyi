@@ -1,0 +1,9 @@
+# ADR 4 · Fixed-week pilot
+
+The M1 sandbox starts with a single complimentary plan, pilot-week-v1. A branch owner must explicitly approve an admission. A membership snapshots the seat label, hours, time zone, dates, zero price, actor, request ID and idempotency key. No financial status is inferred. This is a demo policy and cannot be treated as a commercial entitlement.
+
+The preview returns only physical seats that are free throughout all seven local opening windows. A shared schedule lock excludes concurrent changes to branch hours. Admission locks the profile, rejects archived students and stale branch versions, and inserts all seven daily intervals under the existing PostgreSQL exclusion constraint. Any missing interval aborts the transaction. An additional exclusion rule prevents overlapping service dates for a single student. Retrying a matching key returns the original membership. A hold cannot be converted or silently replaced by this flow.
+
+The end-exclusive date is the first local date without a new session. For an overnight shift the last session ends that morning. History derives status from PostgreSQL time and the initial opening and final closing instants. Actual check-in eligibility requires a currently reserved interval. Attendance stores an immutable server entry time, scheduled end, actor and request, then records the checkout once. A unique partial index prevents concurrent open visits. The server flags late visits and the next slice must supply a correction workflow before relying on late visit data.
+
+The dashboard queries a single PostgreSQL snapshot for the selected branch. A confirmed reservation, an active membership and an open visit measure different things. Refresh is explicit or triggered by returning from the student and seat screens. Before a live pilot, validate real workload latency, funding and renewal rules, floating guarantees, account invitations and the full permission matrix.

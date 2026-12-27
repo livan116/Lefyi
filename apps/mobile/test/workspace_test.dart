@@ -10,6 +10,15 @@ class TestApi extends WorkspaceApi {
   bool active = false;
   bool offline = false;
   bool empty = false;
+  @override
+  Future<BranchSummary> dashboard(String branch) async => BranchSummary({
+    'updated': '2026-12-27 09:30',
+    'seats': 15,
+    'reserved': 7,
+    'present': 4,
+    'active': 9,
+    'entries': 12,
+  });
   String role = 'staff';
   String? selected, opens, closes;
   @override
@@ -108,6 +117,8 @@ void main() {
 
       await tap('Staff');
       await tap('Central');
+      expect(find.text('7 / 15'), findsOneWidget);
+      expect(find.text('Checked in'), findsOneWidget);
       expect(find.text('Access level · staff'), findsOneWidget);
       await tap('Switch branch');
       api.offline = true;

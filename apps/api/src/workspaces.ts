@@ -65,6 +65,35 @@ export class Workspaces {
       return saved;
     });
   }
+  async dashboard(principal: string, id: string) {
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.principal',${principal},true)`;
+      const [result] = await tx.$queryRaw<
+        {
+          updated: string;
+          seats: number;
+          reserved: number;
+          present: number;
+          entries: number;
+          active: number;
+        }[]
+      >`
+        SELECT to_char(statement_timestamp() AT TIME ZONE b.zone,'YYYY-MM-DD HH24:MI') AS updated,
+         (SELECT count(*)::int FROM seat WHERE organization_id=b.organization_id AND branch_id=b.id) AS seats,
+         (SELECT count(*)::int FROM reservation WHERE organization_id=b.organization_id AND branch_id=b.id
+          AND status='reserved' AND starts<=statement_timestamp() AND ends>statement_timestamp()) AS reserved,
+         (SELECT count(*)::int FROM attendance_session WHERE organization_id=b.organization_id AND branch_id=b.id AND checked_out IS NULL) AS present,
+         (SELECT count(*)::int FROM attendance_session WHERE organization_id=b.organization_id AND branch_id=b.id
+          AND checked_in>=date_trunc('day',statement_timestamp(),b.zone)) AS entries,
+         (SELECT count(DISTINCT student_id)::int FROM fixed_membership WHERE organization_id=b.organization_id AND branch_id=b.id
+          AND (first_day+opens) AT TIME ZONE zone<=statement_timestamp()
+          AND (end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone>statement_timestamp()) AS active
+        FROM branch b JOIN branch_access a ON a.organization_id=b.organization_id AND a.branch_id=b.id
+        WHERE b.id=${id}::uuid AND a.principal=${principal} AND a.revoked_at IS NULL AND a.role IN ('owner','manager','staff')`;
+      if (!result) throw new NotFoundException();
+      return result;
+    });
+  }
   async directory(principal: string, select?: string) {
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${principal},true)`;

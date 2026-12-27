@@ -36,8 +36,9 @@ jobs:
           trap 'kill -TERM "$server"' EXIT
           cd ../mobile
           flutter pub get --enforce-lockfile
-          dart format --output=none --set-exit-if-changed lib test
+          dart format --output=none --set-exit-if-changed lib test smoke
           flutter analyze
           curl --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:3100/api/v1/me/branches
           flutter test --dart-define=LEFYI_API=http://127.0.0.1:3100/api/v1/
+          flutter test --dart-define=LEFYI_API=http://127.0.0.1:3100/api/v1/ smoke/roles_test.dart
           flutter build apk --debug --dart-define=LEFYI_DEMO=true --dart-define=LEFYI_API=http://10.0.2.2:3100/api/v1/

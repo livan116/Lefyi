@@ -43,6 +43,18 @@ class Seat {
   final bool available;
 }
 
+class BranchSummary {
+  BranchSummary(Map<String, dynamic> data)
+    : updated = data['updated'] as String,
+      seats = data['seats'] as int,
+      reserved = data['reserved'] as int,
+      present = data['present'] as int,
+      active = data['active'] as int,
+      entries = data['entries'] as int;
+  final String updated;
+  final int seats, reserved, present, entries, active;
+}
+
 class WorkspaceApi {
   WorkspaceApi(String base)
     : _dio = Dio(
@@ -280,6 +292,15 @@ class WorkspaceApi {
           .toList(growable: false),
       eligibleSeat: data['eligibleSeat'] as String?,
     );
+  }
+
+  Future<BranchSummary> dashboard(String branch) async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/dashboard',
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return BranchSummary(r.data!);
   }
 
   void clear() {

@@ -7,6 +7,7 @@ import '../features/workspace.dart';
 import '../features/hours.dart';
 import '../features/seats.dart';
 import '../features/students.dart';
+import '../features/dashboard.dart';
 
 ThemeData theme(bool dark) {
   final scheme =
@@ -76,6 +77,16 @@ class Shell extends ConsumerWidget {
     final directory = state.asData?.value;
     final branch = directory?.current;
     final wide = MediaQuery.sizeOf(context).width >= 600;
+    Future<void> openPage(Widget page) async {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => page),
+      );
+      if (context.mounted && branch != null && branch.role != 'student') {
+        ref.invalidate(dashboardProvider(branch));
+      }
+    }
+
     Future<void> choose(Branch b) async {
       await session.open(branch: b.id);
       if (context.mounted) context.go('/');
@@ -120,11 +131,22 @@ class Shell extends ConsumerWidget {
               style: text.titleMedium?.copyWith(color: colors.primary),
             ),
             const SizedBox(height: 8),
-            Text(branch.name, style: text.headlineMedium),
-            const SizedBox(height: 16),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(branch.name, style: text.headlineMedium),
+                TextButton.icon(
+                  onPressed: () => context.go('/branches'),
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('Switch branch'),
+                ),
+              ],
+            ),
             Text('Access level · ${branch.role}'),
-            Text('Time zone · ${branch.zone}'),
-            const SizedBox(height: 16),
+            if (branch.role == 'student') Text('Time zone · ${branch.zone}'),
+            if (branch.role != 'student') Dashboard(branch),
+            const SizedBox(height: 12),
             Text(branch.schedule, style: text.titleMedium),
             if (branch.role == 'owner')
               TextButton.icon(
@@ -141,10 +163,7 @@ class Shell extends ConsumerWidget {
               ),
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => StudentsPage(branch)),
-              ),
+              onPressed: () => openPage(StudentsPage(branch)),
               icon: Icon(
                 branch.role == 'student'
                     ? Icons.person_outline
@@ -155,19 +174,10 @@ class Shell extends ConsumerWidget {
             const SizedBox(height: 12),
             if (branch.role != 'student' && branch.opens != null)
               FilledButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(builder: (_) => SeatsPage(branch)),
-                ),
+                onPressed: () => openPage(SeatsPage(branch)),
                 icon: const Icon(Icons.event_seat_outlined),
                 label: const Text('Seats'),
               ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: () => context.go('/branches'),
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('Switch branch'),
-            ),
           ] else ...[
             Text(
               directory.branches.isEmpty
@@ -206,7 +216,7 @@ class Shell extends ConsumerWidget {
             child: const Text('Refresh access'),
           ),
         ],
-        if (signedIn)
+        if (signedIn && directory == null)
           TextButton(
             onPressed: () async {
               await session.logout();
@@ -229,30 +239,52 @@ class Shell extends ConsumerWidget {
                 shrinkWrap: true,
                 padding: EdgeInsets.all(wide ? 40 : 24),
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xff102a2b),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  if (directory != null)
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'Lefyi',
-                          style: text.headlineLarge?.copyWith(
-                            color: Colors.white,
+                          'Lefyi · Local demo',
+                          style: text.titleMedium?.copyWith(
+                            color: colors.primary,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Local demo',
-                          style: TextStyle(color: Color(0xfff2d092)),
+                        TextButton(
+                          onPressed: () async {
+                            await session.logout();
+                            if (context.mounted) context.go('/');
+                          },
+                          child: const Text('Sign out'),
                         ),
                       ],
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: const Color(0xff102a2b),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Lefyi',
+                            style: text.headlineLarge?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Local demo',
+                            style: TextStyle(color: Color(0xfff2d092)),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 32),
                   ...content,
                 ],

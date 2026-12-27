@@ -3,6 +3,27 @@ info: {title: Lefyi local workspace, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{bearer: []}]
 paths:
+  /me/branches/{id}/dashboard:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: branchDashboard
+      responses:
+        '200':
+          description: Current branch totals for an authorized staff member, manager or owner
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated, seats, reserved, present, entries, active]
+                properties:
+                  updated: {type: string, description: Local branch snapshot time with minute precision}
+                  seats: {type: integer, minimum: 0}
+                  reserved: {type: integer, minimum: 0}
+                  present: {type: integer, minimum: 0}
+                  entries: {type: integer, minimum: 0}
+                  active: {type: integer, minimum: 0}
+        default: {$ref: '#/components/responses/Error'}
   /demo/{actor}:
     post:
       operationId: demoSignIn

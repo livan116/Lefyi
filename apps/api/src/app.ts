@@ -44,6 +44,13 @@ class DirectoryController {
     private store: Workspaces,
     private capacity: Capacity,
   ) {}
+  @Get("branches/:id/dashboard")
+  async dashboard(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.store.dashboard(await this.auth.verify(bearer(header)), id);
+  }
   @Post("branches/:id/seats")
   async addSeat(
     @Headers("authorization") header: string,

@@ -1,0 +1,127 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'workspace.dart';
+
+final dashboardProvider = FutureProvider.autoDispose
+    .family<BranchSummary, Branch>(
+      (ref, branch) => ref.watch(apiProvider).dashboard(branch.id),
+      retry: (_, _) => null,
+    );
+
+class Dashboard extends ConsumerWidget {
+  const Dashboard(this.branch, {super.key});
+  final Branch branch;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = dashboardProvider(branch);
+    final value = ref.watch(provider);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    if (value.isLoading) {
+      return const LinearProgressIndicator(
+        semanticsLabel: 'Refreshing branch totals',
+      );
+    }
+    if (value.hasError) {
+      final error = value.error;
+      final denied =
+          error is DioException &&
+          [401, 403, 404].contains(error.response?.statusCode);
+      return Column(
+        children: [
+          Text(
+            denied
+                ? 'Your access may have changed.'
+                : 'Cannot refresh branch totals. Check your connection.',
+          ),
+          TextButton(
+            onPressed: () {
+              if (denied) {
+                ref.read(sessionProvider.notifier).open();
+              } else {
+                ref.invalidate(provider);
+              }
+            },
+            child: Text(denied ? 'Check access' : 'Retry totals'),
+          ),
+        ],
+      );
+    }
+    final summary = value.requireValue;
+    final metrics = [
+      ('Reserved now', '${summary.reserved} / ${summary.seats}'),
+      ('Checked in', '${summary.present}'),
+      ('Active students', '${summary.active}'),
+      ('Entries today', '${summary.entries}'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('Branch overview', style: theme.textTheme.titleLarge),
+            ),
+            IconButton(
+              tooltip: 'Refresh totals',
+              icon: const Icon(Icons.refresh),
+              onPressed: () => ref.invalidate(provider),
+            ),
+          ],
+        ),
+        LayoutBuilder(
+          builder: (context, box) {
+            final two =
+                box.maxWidth >=
+                MediaQuery.textScalerOf(context).scale(128) * 2 + 12;
+            final width = two ? (box.maxWidth - 12) / 2 : box.maxWidth;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                for (final (label, total) in metrics)
+                  Container(
+                    width: width,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          total,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Updated ${summary.updated} · ${branch.zone}',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}

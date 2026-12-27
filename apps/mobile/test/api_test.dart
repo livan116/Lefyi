@@ -16,6 +16,8 @@ void main() {
           .firstWhere((b) => b.id == central.id);
     }
     final branch = central.id;
+    final summary = await api.dashboard(branch);
+    expect(summary.reserved, lessThanOrEqualTo(summary.seats));
     final student = (await api.students(
       branch,
       query: 'DEMO-001',

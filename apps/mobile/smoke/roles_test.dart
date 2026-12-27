@@ -1,0 +1,89 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lefyi/app/shell.dart';
+import 'package:lefyi/features/workspace.dart';
+import 'package:material_ui/material_ui.dart';
+
+// This separate process runs after api_test.dart seeds the local sandbox.
+class _LoopbackBinding extends AutomatedTestWidgetsFlutterBinding {
+  @override
+  bool get overrideHttpClient => false;
+}
+
+void main() {
+  if (endpoint != 'http://127.0.0.1:3100/api/v1/') {
+    throw StateError('Run against the local Lefyi sandbox only.');
+  }
+  _LoopbackBinding();
+  testWidgets('staff and student share a branch but have different access', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 850);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const ProviderScope(child: Lefyi()));
+
+    Future<Finder> visible(String text) async {
+      final match = find.textContaining(text);
+      for (var i = 0; i < 100; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        if (match.evaluate().isNotEmpty) {
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pump(const Duration(milliseconds: 400));
+          if (match.evaluate().isEmpty) continue;
+          return match.first;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+      }
+      fail(
+        'Missing $text. Visible labels: ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data)}',
+      );
+    }
+
+    Future<void> tap(String label) async {
+      final control = await visible(label);
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> central(String role) async {
+      await tap(role);
+      await visible('Sign out');
+      if (find.text('Switch branch').evaluate().isNotEmpty) {
+        await tap('Switch branch');
+      }
+      await visible('Choose a branch');
+      expect(find.text('Lakeside'), findsNothing);
+      await tap('Banyan Study Hall');
+      await visible('Access level');
+      expect(find.text('Central').hitTestable(), findsOneWidget);
+    }
+
+    await central('Staff');
+    await visible('Checked in');
+    await tap('Students');
+    await visible('TEST-RECEPTION');
+    await visible('DEMO-001');
+    await tester.pageBack();
+    await tap('Sign out');
+    await central('Student');
+    expect(find.text('Checked in'), findsNothing);
+    await tap('My profile');
+    await visible('DEMO-001');
+    expect(find.textContaining('TEST-RECEPTION'), findsNothing);
+    await tap('My membership');
+    await visible('Seat PILOT-01');
+    await tester.pageBack();
+    await tap('Attendance');
+    await visible('Recent visits');
+    await tester.pageBack();
+    await visible('My membership');
+    await tester.pageBack();
+    await tap('Sign out');
+    await visible('Choose a demo role');
+  });
+}

@@ -29,10 +29,13 @@ if (Test-Path "$env:TEMP\lefyi-sdk\flutter\bin\flutter.bat") {
 flutter pub get --enforce-lockfile
 flutter analyze
 flutter test --dart-define=LEFYI_API=http://127.0.0.1:3100/api/v1/
+flutter test --dart-define=LEFYI_API=http://127.0.0.1:3100/api/v1/ smoke/roles_test.dart
 flutter run -d emulator-5580 --dart-define=LEFYI_DEMO=true --dart-define=LEFYI_API=http://10.0.2.2:3100/api/v1/
 ```
 
 Use the device ID from flutter devices. For an iOS simulator use macOS, Xcode and the loopback API URL. The demo is debug-only. Managed login, physical devices over a network and authenticated browser sessions are not enabled. No live credentials are needed.
+
+Run the role smoke test after the main test suite. It uses real HTTP with the synthetic profiles and pilot membership created by the suite. For Android UI automation, run `./infra/android-smoke.ps1 -Device emulator-5580 -WithMembership` from the repository root after installing the debug build. Substitute your emulator ID.
 
 ### Check access
 
@@ -40,7 +43,11 @@ Choose Owner and switch between Central and Lakeside. Sign out and sign back in 
 
 Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. Closing earlier than opening means the following day in the displayed branch time zone. Equal values are rejected. Saving updates the version and writes an audit event in the same transaction. Other users see the saved hours after refreshing. A stale edit requires refreshing before saving again. The local HTTP test sets Lakeside to the example hours and selects it for Owner.
 
-The local runner applies 002_hours.sql and 003_capacity.sql to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Future active holds, blocks or reservations prevent hours changes.
+The local runner applies migrations 002 through 006 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Future active holds, blocks or reservations prevent hours changes.
+
+### Check branch totals
+
+The owner and reception home screen displays a timestamped branch snapshot. Reserved now counts confirmed seats for the current instant over configured physical seats. It excludes temporary holds. Checked in counts visits without a checkout, including missed checkouts. Active students counts distinct students between the first opening and final closing of their membership. Entries today counts check-ins since branch-local midnight, including repeat visits. Refresh totals after work on another device. The app refreshes when you return from Students or Seats. No financial figures are shown.
 
 ### Check student profiles
 
