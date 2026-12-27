@@ -27,6 +27,7 @@ import { Workspaces } from "./workspaces";
 import { Capacity } from "./capacity";
 import { Students } from "./students";
 import { Memberships } from "./memberships";
+import { Attendance } from "./attendance";
 import { parseHours } from "./hours";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
@@ -117,7 +118,57 @@ class StudentController {
     @Inject("identity") private auth: Identity,
     private students: Students,
     private memberships: Memberships,
+    private attendance: Attendance,
   ) {}
+  @Get(":student/attendance")
+  async visits(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+  ) {
+    return this.attendance.visit(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+    );
+  }
+  @Post(":student/attendance/check-in")
+  @HttpCode(200)
+  async enter(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Headers("idempotency-key") key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const requestKey = await uuid.transform(key, { type: "custom" });
+    if (!requestKey) throw new BadRequestException();
+    return this.attendance.visit(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      { key: requestKey, requestId: res.get("X-Request-Id")! },
+    );
+  }
+  @Post(":student/attendance/:visit/check-out")
+  @HttpCode(200)
+  async leave(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("visit", uuid) visit: string,
+    @Headers("idempotency-key") key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const requestKey = await uuid.transform(key, { type: "custom" });
+    if (!requestKey) throw new BadRequestException();
+    return this.attendance.visit(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      { key: requestKey, requestId: res.get("X-Request-Id")!, visit },
+    );
+  }
   @Get("weekly-seats")
   async weeklySeats(
     @Headers("authorization") header: string,
@@ -252,6 +303,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
       { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: Students, useValue: new Students(store.db) },
       { provide: Memberships, useValue: new Memberships(store.db) },
+      { provide: Attendance, useValue: new Attendance(store.db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
     ],
   })

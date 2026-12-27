@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import 'student.dart';
 import 'memberships.dart';
+import 'attendance.dart';
 import 'workspace.dart';
 
 class StudentsPage extends ConsumerStatefulWidget {
@@ -106,6 +107,17 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
     query = search.text.trim();
     FocusScope.of(context).unfocus();
     load();
+  }
+
+  Future<void> details(Widget page) async {
+    final refresh = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => page),
+    );
+    if (refresh == true && mounted) {
+      ref.read(sessionProvider.notifier).open();
+      Navigator.pop(context);
+    }
   }
 
   @override
@@ -229,24 +241,30 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                                   semanticLabel: 'Manage student',
                                 ),
                         ),
-                        TextButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  final refresh = await Navigator.push<bool>(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          MembershipsPage(widget.branch, s),
+                        Wrap(
+                          alignment: WrapAlignment.spaceEvenly,
+                          children: [
+                            TextButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () => details(
+                                      MembershipsPage(widget.branch, s),
                                     ),
-                                  );
-                                  if (refresh == true && context.mounted) {
-                                    ref.read(sessionProvider.notifier).open();
-                                    Navigator.pop(context);
-                                  }
-                                },
-                          icon: const Icon(Icons.badge_outlined),
-                          label: Text(self ? 'My membership' : 'Memberships'),
+                              icon: const Icon(Icons.badge_outlined),
+                              label: Text(
+                                self ? 'My membership' : 'Memberships',
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () => details(
+                                      AttendancePage(widget.branch, s),
+                                    ),
+                              icon: const Icon(Icons.schedule),
+                              label: const Text('Attendance'),
+                            ),
+                          ],
                         ),
                       ],
                     ),

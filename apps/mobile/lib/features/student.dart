@@ -14,6 +14,21 @@ class Student {
 
 typedef StudentPage = ({List<Student> items, String? next});
 
+class Visit {
+  Visit(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      seat = data['seat'] as String,
+      checkedIn = DateTime.parse(data['checkedIn'] as String),
+      checkedOut = DateTime.tryParse(data['checkedOut'] as String? ?? ''),
+      needsReview = data['needsReview'] as bool;
+  final String id, seat;
+  final DateTime checkedIn;
+  final DateTime? checkedOut;
+  final bool needsReview;
+}
+
+typedef AttendanceRecord = ({List<Visit> visits, String? eligibleSeat});
+
 class Membership {
   Membership(Map<String, dynamic> data)
     : id = data['id'] as String,

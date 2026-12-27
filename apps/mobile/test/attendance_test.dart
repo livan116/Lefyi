@@ -1,0 +1,88 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lefyi/features/student.dart';
+import 'package:lefyi/features/attendance.dart';
+import 'package:lefyi/features/workspace.dart';
+import 'package:material_ui/material_ui.dart';
+
+class VisitApi extends WorkspaceApi {
+  VisitApi() : super('http://localhost/');
+  bool entered = false, closed = false;
+  @override
+  Future<AttendanceRecord> attendance(
+    String branch,
+    String student, {
+    String? key,
+    String? visit,
+  }) async {
+    if (key != null) {
+      if (visit == null) {
+        entered = true;
+      } else {
+        expect(visit, 'one');
+        closed = true;
+      }
+    }
+    return (
+      eligibleSeat: entered ? null : 'A1',
+      visits: <Visit>[
+        if (entered)
+          Visit({
+            'id': 'one',
+            'seat': 'A1',
+            'checkedIn': '2026-12-01T21:00:00Z',
+            'checkedOut': closed ? '2026-12-01T23:00:00Z' : null,
+            'needsReview': closed,
+          }),
+      ],
+    );
+  }
+}
+
+void main() {
+  Future<void> open(WidgetTester tester, String role) async {
+    final api = VisitApi();
+    addTearDown(api.dispose);
+    final branch = Branch({
+      'id': 'b',
+      'name': 'Central',
+      'role': role,
+      'organization': 'Test',
+      'zone': 'Asia/Kolkata',
+      'version': 1,
+    });
+    final student = Student({
+      'id': 'student',
+      'name': 'Test Student',
+      'code': 'S1',
+      'archived': false,
+      'version': 1,
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(home: AttendancePage(branch, student)),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('student history has no staff controls', (tester) async {
+    await open(tester, 'student');
+    expect(find.textContaining('Check in ·'), findsNothing);
+    expect(find.text('No visits recorded.'), findsOneWidget);
+  });
+  testWidgets(
+    'staff see check-in, checkout and late visit review in branch time',
+    (tester) async {
+      await open(tester, 'staff');
+      await tester.tap(find.text('Check in · Seat A1'));
+      await tester.pumpAndSettle();
+      expect(find.text('In · 2026-12-02 02:30'), findsOneWidget);
+      await tester.tap(find.text('Check out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Out · 2026-12-02 04:30'), findsOneWidget);
+      expect(find.textContaining('Review required'), findsOneWidget);
+    },
+  );
+}

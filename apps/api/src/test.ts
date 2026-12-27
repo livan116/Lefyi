@@ -394,6 +394,62 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await choose(owner, lake).expect(200);
+  await t.test(
+    "attendance requires current allocation, prevents duplicates and keeps history private",
+    async () => {
+      const base = path + "/" + branches[0].id + "/students";
+      const linked = (
+        await http
+          .get(base + "/mine")
+          .set("Authorization", student)
+          .expect(200)
+      ).body.profile;
+      const url = base + "/" + linked.id + "/attendance";
+      const getVisits = (token: string) =>
+        http.get(url).set("Authorization", token).expect(200);
+      const enter = (actor: string, key: string) =>
+        http
+          .post(url + "/check-in")
+          .set("Authorization", actor)
+          .set("Idempotency-Key", key);
+      await enter(staff, randomUUID()).expect(409);
+      await enter(student, randomUUID()).expect(403);
+      await admin.query(
+        `WITH fixture AS (
+      INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id)
+      SELECT organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,
+      (now() AT TIME ZONE zone)::date-1,(now() AT TIME ZONE zone)::date+6,
+      ((now()-interval '15 minutes') AT TIME ZONE zone)::time,((now()+interval '15 minutes') AT TIME ZONE zone)::time,
+      zone,actor,gen_random_uuid(),gen_random_uuid() FROM fixed_membership WHERE student_id=$1 ORDER BY first_day LIMIT 1 RETURNING *
+    ) INSERT INTO reservation(organization_id,branch_id,seat_id,membership_id,actor,request_key,starts,ends,status,expires_at)
+    SELECT organization_id,branch_id,seat_id,id,actor,gen_random_uuid(),now()-interval '15 minutes',now()+interval '15 minutes','reserved',NULL FROM fixture`,
+        [linked.id],
+      );
+      const keys = [randomUUID(), randomUUID()];
+      const responses = await Promise.all(keys.map((k) => enter(staff, k)));
+      assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+      const index = responses.findIndex((r) => r.status === 200);
+      const { visits } = responses[index].body;
+      assert.equal(visits.length, 1);
+      assert.equal(visits[0].checkedOut, null);
+      assert.deepEqual(
+        (await enter(staff, keys[index]).expect(200)).body.visits,
+        visits,
+      );
+      assert.deepEqual((await getVisits(student)).body.visits, visits);
+      const leave = (key: string) =>
+        http
+          .post(url + "/" + visits[0].id + "/check-out")
+          .set("Authorization", owner)
+          .set("Idempotency-Key", key);
+      const exitKey = randomUUID();
+      const closed = await leave(exitKey).expect(200);
+      assert.ok(closed.body.visits[0].checkedOut);
+      assert.deepEqual((await leave(exitKey).expect(200)).body, closed.body);
+      await leave(randomUUID()).expect(409);
+      assert.equal((await getVisits(student)).body.eligibleSeat, null);
+    },
+  );
   assert.equal((await get(await signIn("owner"))).body.selected, lake);
   assert.equal((await get(staff)).body.selected, null);
   await t.test("unscoped pooled connection has no visibility", async () => {

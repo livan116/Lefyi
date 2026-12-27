@@ -56,6 +56,7 @@ void main() {
     await api.login('student');
     final own = (await api.myProfile(branch))!;
     expect((await api.memberships(branch, own.id)).first.id, membership);
+    expect((await api.attendance(branch, own.id)).eligibleSeat, isNull);
     await api.logout();
   }, skip: endpoint.isEmpty ? 'Requires the local demo API' : false);
   test('reception registers a sample student and the owner sees it after signing in', () async {

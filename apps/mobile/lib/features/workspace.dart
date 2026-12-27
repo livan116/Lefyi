@@ -250,6 +250,38 @@ class WorkspaceApi {
     return Membership(response.data!);
   }
 
+  Future<AttendanceRecord> attendance(
+    String branch,
+    String student, {
+    String? key,
+    String? visit,
+  }) async {
+    final url = 'me/branches/$branch/students/$student/attendance';
+    final options = _options;
+    if (key != null) {
+      options.headers!['Idempotency-Key'] = key;
+    }
+    final response = key == null
+        ? await _dio.get<Map<String, dynamic>>(
+            url,
+            options: options,
+            cancelToken: _cancel,
+          )
+        : await _dio.post<Map<String, dynamic>>(
+            visit == null ? '$url/check-in' : '$url/$visit/check-out',
+            options: options,
+            cancelToken: _cancel,
+          );
+    final data = response.data!;
+    return (
+      visits: (data['visits'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(Visit.new)
+          .toList(growable: false),
+      eligibleSeat: data['eligibleSeat'] as String?,
+    );
+  }
+
   void clear() {
     _cancel.cancel();
     _cancel = CancelToken();

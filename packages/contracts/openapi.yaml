@@ -291,8 +291,40 @@ paths:
               schema: {$ref: '#/components/schemas/FixedWeek'}
         '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/attendance:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+    get:
+      operationId: attendanceHistory
+      responses:
+        '200': {$ref: '#/components/responses/Attendance'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/attendance/check-in:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {$ref: '#/components/parameters/RequestKey'}
+    post:
+      operationId: manualCheckIn
+      responses:
+        '200': {$ref: '#/components/responses/Attendance'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/attendance/{visit}/check-out:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {$ref: '#/components/parameters/RequestKey'}
+      - {name: visit, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: manualCheckOut
+      responses:
+        '200': {$ref: '#/components/responses/Attendance'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   parameters:
+    StudentId: {name: student, in: path, required: true, schema: {type: string, format: uuid}}
+    RequestKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
     Branch: {name: branch, in: path, required: true, schema: {type: string, format: uuid}}
   schemas:
     FixedWeek:
@@ -346,6 +378,27 @@ components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
   responses:
+    Attendance:
+      description: Authoritative history, newest first. Eligible seat is only supplied to staff.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [eligibleSeat, visits]
+            properties:
+              eligibleSeat: {type: [string, 'null']}
+              visits:
+                type: array
+                maxItems: 30
+                items:
+                  type: object
+                  required: [id, seat, checkedIn, checkedOut, needsReview]
+                  properties:
+                    id: {type: string, format: uuid}
+                    seat: {type: string}
+                    checkedIn: {type: string, format: date-time}
+                    checkedOut: {type: [string, 'null'], format: date-time}
+                    needsReview: {type: boolean}
     Student:
       description: Saved branch student profile
       content:

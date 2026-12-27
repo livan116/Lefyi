@@ -56,6 +56,10 @@ As Owner, open Students → Memberships on a student row. Choose a future date, 
 
 The free week is a local demo assumption. The fixed version costs ₹0, uses branch daily hours and starts between tomorrow and 358 days from today in Asia/Kolkata. End-exclusive is the first day without a new session. For overnight hours the last session ends on that day. A temporary hold blocks admission until it expires. This slice does not convert holds, invoice or process payments. History shows the latest 25 memberships.
 
+### Check attendance
+
+Open Students → Attendance on a profile. Reception, managers and owners can start a visit during the student's actual reserved interval. Only the open visit can be checked out. Unclosed or late visits beyond scheduled end are flagged for review. Students can view their own latest 30 visits under My profile. This slice is manual and online only. A scheduled future admission does not authorize early entry. The backend tests use an isolated, currently active reservation for concurrency checks.
+
 ### Check seats
 
 Set hours on Central as Owner. Open **Seats**, add A-01 and A-02, then choose a future date and interval. Staff can check availability and place temporary holds in Central. Student access to this staff inventory is denied. The API accepts intervals within one daily opening window up to 366 days ahead. The local slice only supports Asia/Kolkata. The date picker uses the start date. An earlier end time means the following day. Availability shows at most 100 seats by label. Refresh to check again.
