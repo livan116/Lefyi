@@ -26,6 +26,7 @@ import type { Request, Response, NextFunction } from "express";
 import { Workspaces } from "./workspaces";
 import { Capacity } from "./capacity";
 import { Students } from "./students";
+import { Memberships } from "./memberships";
 import { parseHours } from "./hours";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
@@ -115,7 +116,52 @@ class StudentController {
   constructor(
     @Inject("identity") private auth: Identity,
     private students: Students,
+    private memberships: Memberships,
   ) {}
+  @Get("weekly-seats")
+  async weeklySeats(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Query("start") start: string,
+  ) {
+    return this.memberships.weeklySeats(
+      await this.auth.verify(bearer(header)),
+      branch,
+      start,
+    );
+  }
+  @Get(":student/memberships")
+  async history(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+  ) {
+    return this.memberships.history(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+    );
+  }
+  @Post(":student/memberships")
+  async admit(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Headers("idempotency-key") key: string,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    const requestKey = await uuid.transform(key, { type: "custom" });
+    if (!requestKey) throw new BadRequestException();
+    return this.memberships.admit(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      requestKey,
+      res.get("X-Request-Id")!,
+      body,
+    );
+  }
   @Get("mine")
   async mine(
     @Headers("authorization") header: string,
@@ -205,6 +251,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
       { provide: Workspaces, useValue: store },
       { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: Students, useValue: new Students(store.db) },
+      { provide: Memberships, useValue: new Memberships(store.db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
     ],
   })

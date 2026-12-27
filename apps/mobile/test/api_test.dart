@@ -4,6 +4,60 @@ import 'package:lefyi/features/seats.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
+  test('owner admits a linked student and the student reads the same seven-day allocation', () async {
+    final api = WorkspaceApi(endpoint);
+    addTearDown(api.dispose);
+    await api.login('owner');
+    var central = (await api.load(null)).branches
+        .firstWhere((b) => b.name == 'Central');
+    if (central.opens == null) {
+      await api.saveHours(central, '08:00', '18:00');
+      central = (await api.load(null)).branches
+          .firstWhere((b) => b.id == central.id);
+    }
+    final branch = central.id;
+    final student = (await api.students(
+      branch,
+      query: 'DEMO-001',
+      archived: false,
+    )).items.firstWhere((s) => s.code == 'DEMO-001');
+    final history = await api.memberships(branch, student.id);
+    String membership;
+    if (history.isEmpty) {
+      final start = DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 8))
+          .toIso8601String()
+          .substring(0, 10);
+      var options = await api.weeklySeats(branch, start);
+      if (!options.items.any((seat) => seat.label == 'PILOT-01')) {
+        await api.addSeat(branch, 'PILOT-01');
+        options = await api.weeklySeats(branch, start);
+      }
+      final seat = options.items.firstWhere((s) => s.label == 'PILOT-01');
+      final key = const Uuid().v4();
+      final saved = await api.admit(central, student.id, seat.id, start, key);
+      expect(saved.pricePaise, 0);
+      expect(
+        DateTime.parse(saved.endExclusive)
+            .difference(DateTime.parse(saved.start))
+            .inDays,
+        7,
+      );
+      expect(
+        (await api.admit(central, student.id, seat.id, start, key)).id,
+        saved.id,
+      );
+      membership = saved.id;
+    } else {
+      membership = history.first.id;
+    }
+    await api.logout();
+    await api.login('student');
+    final own = (await api.myProfile(branch))!;
+    expect((await api.memberships(branch, own.id)).first.id, membership);
+    await api.logout();
+  }, skip: endpoint.isEmpty ? 'Requires the local demo API' : false);
   test('reception registers a sample student and the owner sees it after signing in', () async {
     final api = WorkspaceApi(endpoint);
     addTearDown(api.dispose);

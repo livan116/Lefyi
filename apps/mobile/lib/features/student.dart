@@ -13,3 +13,27 @@ class Student {
 }
 
 typedef StudentPage = ({List<Student> items, String? next});
+
+class Membership {
+  Membership(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      seat = data['seat'] as String,
+      start = data['start'] as String,
+      endExclusive = data['endExclusive'] as String,
+      opens = data['opens'] as String,
+      closes = data['closes'] as String,
+      status = data['status'] as String,
+      zone = data['zone'] as String,
+      pricePaise = data['pricePaise'] as int;
+  final String id, seat, start, endExclusive, opens, closes, status, zone;
+  final int pricePaise;
+}
+
+class WeeklySeat {
+  WeeklySeat(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      label = data['label'] as String;
+  final String id, label;
+}
+
+typedef WeeklySeats = ({int branchVersion, List<WeeklySeat> items});

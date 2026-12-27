@@ -44,9 +44,17 @@ The local runner applies 002_hours.sql and 003_capacity.sql to new and existing 
 
 ### Check student profiles
 
-Use only fictional data. In Central, choose Staff → Students → Add student. Enter a branch-specific code and a name. The optional Indian mobile number is unverified and does not link a login. Reopen the row to edit or archive it. Select Archived to restore a profile. The search field accepts names or codes and returns 25 students at a time. Submit with the search icon or keyboard.
+Use only fictional data. In Central, choose Staff → Students → Add student. Enter a branch-specific code and a name. The optional Indian mobile number is unverified and does not link a login. Reopen the row to edit or archive it. Select Archived to restore a profile. The search field accepts names or codes and returns 25 students at a time. Submit with the search icon or keyboard. Students with upcoming or active sessions cannot be archived.
 
 Sign in as Owner and select Central to see the persisted changes. In Lakeside the records are separate. Student → Central → My profile shows only DEMO-001. The same account at Lotus sees an unlinked state. The local HTTP test also creates TEST-RECEPTION in Central. Profile creation does not grant a seat, collect fees or activate membership.
+
+### Check fixed-seat admissions
+
+For a fresh sandbox, set Central hours and add at least one seat before admitting a student. The HTTP integration tests configure Central if unset and use PILOT-01 for a complimentary membership for DEMO-001. They leave the membership in the local database. Existing future sessions prevent changes to branch hours.
+
+As Owner, open Students → Memberships on a student row. Choose a future date, choose an available seat and review the seven daily sessions. Cancel leaves inventory unchanged. Confirm commits all seven sessions together. To inspect a linked membership, sign in as Student and open Central → My profile → My membership. Reception can read the branch history but cannot grant a free week.
+
+The free week is a local demo assumption. The fixed version costs ₹0, uses branch daily hours and starts between tomorrow and 358 days from today in Asia/Kolkata. End-exclusive is the first day without a new session. For overnight hours the last session ends on that day. A temporary hold blocks admission until it expires. This slice does not convert holds, invoice or process payments. History shows the latest 25 memberships.
 
 ### Check seats
 

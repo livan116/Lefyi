@@ -165,6 +165,14 @@ export class Students {
  WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND id=${id}::uuid FOR UPDATE`;
       if (!prior) throw new NotFoundException();
       if (prior.version !== version) throw new ConflictException();
+      if (archived && !prior.archived) {
+        const [active] = await tx.$queryRaw<
+          unknown[]
+        >`SELECT id FROM fixed_membership
+        WHERE student_id=${id}::uuid AND organization_id=${org}::uuid AND branch_id=${branch}::uuid
+        AND ((end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone)>now() LIMIT 1`;
+        if (active) throw new ConflictException();
+      }
       if (
         (prior.archived || archived) &&
         (name !== prior.name || phone !== prior.phone)

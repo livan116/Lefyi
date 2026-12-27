@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import 'student.dart';
+import 'memberships.dart';
 import 'workspace.dart';
 
 class StudentsPage extends ConsumerStatefulWidget {
@@ -208,22 +209,46 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       borderRadius: BorderRadius.circular(16),
                       side: BorderSide(color: theme.colorScheme.outlineVariant),
                     ),
-                    child: ListTile(
-                      title: Text(s.name),
-                      subtitle: Text(
-                        [
-                          s.code,
-                          if (s.archived) 'Archived',
-                          if (s.phone != null) '${s.phone} · Unverified',
-                        ].join('\n'),
-                      ),
-                      onTap: self || busy ? null : () => edit(s),
-                      trailing: self
-                          ? null
-                          : const Icon(
-                              Icons.chevron_right,
-                              semanticLabel: 'Manage student',
-                            ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ListTile(
+                          title: Text(s.name),
+                          subtitle: Text(
+                            [
+                              s.code,
+                              if (s.archived) 'Archived',
+                              if (s.phone != null) '${s.phone} · Unverified',
+                            ].join('\n'),
+                          ),
+                          onTap: self || busy ? null : () => edit(s),
+                          trailing: self
+                              ? null
+                              : const Icon(
+                                  Icons.chevron_right,
+                                  semanticLabel: 'Manage student',
+                                ),
+                        ),
+                        TextButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  final refresh = await Navigator.push<bool>(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          MembershipsPage(widget.branch, s),
+                                    ),
+                                  );
+                                  if (refresh == true && context.mounted) {
+                                    ref.read(sessionProvider.notifier).open();
+                                    Navigator.pop(context);
+                                  }
+                                },
+                          icon: const Icon(Icons.badge_outlined),
+                          label: Text(self ? 'My membership' : 'Memberships'),
+                        ),
+                      ],
                     ),
                   ),
                 if (busy)
@@ -355,7 +380,10 @@ class _StudentEditorState extends ConsumerState<StudentEditor> {
         busy = false;
         stale = status == 409 && s != null;
         error = switch (status) {
-          409 => stale ? 'This profile changed. Refresh and reopen it.' : 'This code is already in use. Check active and archived students.',
+          409 =>
+            stale
+                ? 'Profile changed or has an active or upcoming membership. Refresh to check.'
+                : 'This code is already in use. Check active and archived students.',
           400 => 'Check the profile details.',
           429 => 'Wait a minute before retrying.',
           _ => 'Could not confirm the save. Check your connection and retry.',

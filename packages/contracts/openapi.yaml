@@ -229,10 +229,88 @@ paths:
                       - {$ref: '#/components/schemas/Student'}
                       - {type: 'null'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/weekly-seats:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: availablePilotSeats
+      parameters:
+        - {name: start, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Owner preview, up to 100 seats available for all seven sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, branchVersion]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/Seat'}
+                  branchVersion: {type: integer, minimum: 1}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {name: student, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: membershipHistory
+      responses:
+        '200':
+          description: Most recent 25 memberships for an authorized profile
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 25
+                items: {$ref: '#/components/schemas/FixedWeek'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: admitPilotWeek
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [branchVersion, start, seatId]
+              properties:
+                branchVersion: {type: integer, minimum: 1}
+                start: {type: string, format: date}
+                seatId: {type: string, format: uuid}
+      responses:
+        '201':
+          description: Saved admission or matching replay, owner only
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedWeek'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   parameters:
     Branch: {name: branch, in: path, required: true, schema: {type: string, format: uuid}}
   schemas:
+    FixedWeek:
+      type: object
+      required: [id, studentId, seatId, seat, planVersion, pricePaise, start, endExclusive, opens, closes, zone, status]
+      properties:
+        id: {type: string, format: uuid}
+        studentId: {type: string, format: uuid}
+        seatId: {type: string, format: uuid}
+        seat: {type: string}
+        planVersion: {type: string, const: pilot-week-v1}
+        pricePaise: {type: integer, const: 0}
+        start: {type: string, format: date}
+        endExclusive: {type: string, format: date, description: First date with no new session}
+        opens: {type: string}
+        closes: {type: string}
+        zone: {type: string, const: Asia/Kolkata}
+        status: {type: string, enum: [scheduled, active, expired]}
     Mobile:
       type: [string, 'null']
       pattern: '^[+]91[6-9][0-9]{9}$'

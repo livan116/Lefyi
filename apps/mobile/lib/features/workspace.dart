@@ -203,6 +203,53 @@ class WorkspaceApi {
     return Student(r.data!);
   }
 
+  Future<List<Membership>> memberships(String branch, String student) async {
+    final response = await _dio.get<List<dynamic>>(
+      'me/branches/$branch/students/$student/memberships',
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return response.data!
+        .cast<Map<String, dynamic>>()
+        .map(Membership.new)
+        .toList(growable: false);
+  }
+
+  Future<WeeklySeats> weeklySeats(String branch, String start) async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/students/weekly-seats',
+      queryParameters: {'start': start},
+      options: _options,
+      cancelToken: _cancel,
+    );
+    final data = r.data!;
+    return (
+      branchVersion: data['branchVersion'] as int,
+      items: (data['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(WeeklySeat.new)
+          .toList(growable: false),
+    );
+  }
+
+  Future<Membership> admit(
+    Branch branch,
+    String student,
+    String seat,
+    String start,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/${branch.id}/students/$student/memberships',
+      options: options,
+      cancelToken: _cancel,
+      data: {'seatId': seat, 'start': start, 'branchVersion': branch.version},
+    );
+    return Membership(response.data!);
+  }
+
   void clear() {
     _cancel.cancel();
     _cancel = CancelToken();

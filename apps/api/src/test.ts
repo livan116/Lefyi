@@ -306,6 +306,93 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await choose(owner, "bad").expect(400);
+  await t.test(
+    "fixed admissions allocate all seven nights atomically and expose only own membership",
+    async () => {
+      const base = path + "/" + branches[0].id + "/students";
+      const students = (
+        await http
+          .post(base + "/search")
+          .set("Authorization", owner)
+          .send({})
+          .expect(200)
+      ).body.items;
+      const linked = students.find(
+        (s: { code: string }) => s.code === "DEMO-001",
+      );
+      const second = students.find((s: { code: string }) => s.code === "S-001");
+      const date = (n: number) =>
+        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const options = () =>
+        http
+          .get(base + "/weekly-seats")
+          .query({ start: date(30) })
+          .set("Authorization", owner)
+          .expect(200);
+      const { items, branchVersion } = (await options()).body;
+      assert.equal(items.length, 2);
+      const input = { start: date(30), seatId: items[0].id, branchVersion };
+      const save = (token: string, id: string, key: string, data = input) =>
+        http
+          .post(base + "/" + id + "/memberships")
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(data);
+      const history = (id: string) =>
+        http
+          .get(base + "/" + id + "/memberships")
+          .set("Authorization", student);
+      await save(staff, linked.id, randomUUID()).expect(403);
+      await save(student, linked.id, randomUUID()).expect(403);
+      await save(owner, linked.id, randomUUID(), {
+        ...input,
+        branchVersion: 1,
+      }).expect(409);
+      const key = randomUUID();
+      const first = await save(owner, linked.id, key).expect(201);
+      assert.equal(first.body.endExclusive, date(37));
+      assert.equal(first.body.pricePaise, 0);
+      assert.deepEqual(
+        (await save(owner, linked.id, key).expect(201)).body,
+        first.body,
+      );
+      assert.deepEqual((await history(linked.id).expect(200)).body, [
+        first.body,
+      ]);
+      await history(second.id).expect(404);
+      await save(owner, second.id, randomUUID(), {
+        ...input,
+        start: date(25),
+      }).expect(409);
+      assert.equal((await options()).body.items.length, 1);
+      const rows = await admin.query(
+        "SELECT starts,ends FROM reservation WHERE status='reserved' ORDER BY starts",
+      );
+      assert.equal(rows.rowCount, 7);
+      assert.equal(
+        rows.rows[6].ends.toISOString(),
+        date(37) + "T00:30:00.000Z",
+      );
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT count(*)::int AS total FROM fixed_membership",
+          )
+        ).rows[0].total,
+        1,
+      );
+      await http
+        .put(base + "/" + linked.id)
+        .set("Authorization", owner)
+        .send({ name: linked.name, phone: null, version: 1, archived: true })
+        .expect(409);
+      const shared = { ...input, seatId: items[1].id, start: date(60) };
+      const race = await Promise.all(
+        [linked, second].map((s) => save(owner, s.id, randomUUID(), shared)),
+      );
+      assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+    },
+  );
   await choose(owner, lake).expect(200);
   assert.equal((await get(await signIn("owner"))).body.selected, lake);
   assert.equal((await get(staff)).body.selected, null);
