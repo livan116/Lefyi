@@ -148,7 +148,7 @@ class Dashboard extends ConsumerWidget {
                 children: [
                   Text('Hall collections', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  Text('Cash today · ${hallPrice(summary.cashToday!)}'),
+                  Text('Net cash today · ${hallPrice(summary.cashToday!)}'),
                   Text('Outstanding · ${hallPrice(summary.outstanding!)}'),
                   Text(
                     'Includes scheduled memberships',

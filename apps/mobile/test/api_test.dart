@@ -164,7 +164,7 @@ void main() {
       expect(first.receipts.single.id, replay.receipts.single.id);
     }
     final after = await api.invoice(id, billingProfile.id, issued.id);
-    expect(after.due, 40000);
+    expect(after.due, after.refunds.isEmpty ? 40000 : 41000);
     expect(after.receipts.single.amount, 9905);
     final bytes = await api.receipt(
       id,
@@ -173,6 +173,25 @@ void main() {
       after.receipts.single.id,
     );
     expect(String.fromCharCodes(bytes), contains('Cash received INR 99.05'));
+    final source = after.receipts.single.id;
+    final refund = (
+      key: source,
+      receipt: source,
+      amount: 1000,
+      expected: 9905,
+      reason: 'wrong_amount',
+    );
+    final corrected = await api.refund(
+      id,
+      billingProfile.id,
+      issued.id,
+      refund,
+    );
+    final replay = await api.refund(id, billingProfile.id, issued.id, refund);
+    expect(replay.refunds.single.id, corrected.refunds.single.id);
+    expect(replay.due, 41000);
+    expect(replay.available(replay.receipts.single), 8905);
+    expect(await api.receipt(id, billingProfile.id, issued.id, source), bytes);
     final metrics = await api.dashboard(id);
     expect(metrics.outstanding, greaterThanOrEqualTo(40000));
     expect(metrics.cashToday, isNotNull);

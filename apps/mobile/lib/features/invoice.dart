@@ -63,6 +63,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
 
   CashEntry? retry;
   TransferAction? retryTransfer;
+  RefundEntry? retryRefund;
   final amount = TextEditingController();
   final form = GlobalKey<FormState>();
   @override
@@ -77,7 +78,11 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     super.dispose();
   }
 
-  Future<void> load([CashEntry? entry, TransferAction? action]) async {
+  Future<void> load([
+    CashEntry? entry,
+    TransferAction? action,
+    RefundEntry? refund,
+  ]) async {
     if (!mounted) return;
     setState(() {
       busy = true;
@@ -86,7 +91,14 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     });
     try {
       final api = ref.read(apiProvider);
-      final data = action != null
+      final data = refund != null
+          ? await api.refund(
+              widget.branch.id,
+              widget.student.id,
+              widget.membership.id,
+              refund,
+            )
+          : action != null
           ? await api.transfer(
               widget.branch.id,
               widget.student.id,
@@ -102,6 +114,14 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       if (!mounted) return;
       amount.clear();
       invoice = data;
+      retryRefund = null;
+      if (refund != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cash refund recorded. Balance updated.'),
+          ),
+        );
+      }
       retryTransfer = null;
       retry = null;
       if (entry != null) {
@@ -112,6 +132,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     } on DioException catch (e) {
       if (!mounted) return;
       final code = e.response?.statusCode;
+      retryRefund = null;
       retryTransfer = null;
       retry = null;
       if (code == 409) {
@@ -119,6 +140,9 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       } else if ([401, 403, 404].contains(code)) {
         error =
             'Invoice unavailable. Return to your workspace to check access.';
+      } else if (refund != null) {
+        retryRefund = refund;
+        error = 'Refund unconfirmed. Check the history or retry the same entry. Do not return cash again.';
       } else if (action != null) {
         retryTransfer = action;
         error = 'Transfer update unconfirmed. Retry with the same details or refresh to check its status.';
@@ -239,6 +263,97 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
     }
   }
 
+  Future<void> recordRefund(HallInvoice bill, HallReceipt receipt) async {
+    final available = bill.available(receipt);
+    final key = GlobalKey<FormState>();
+    String? reason;
+    int value = 0;
+    final review = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Record a cash refund'),
+        content: Form(
+          key: key,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Refundable · ${hallPrice(available)}'),
+              TextFormField(
+                decoration: const InputDecoration(
+                  labelText: 'Cash returned (₹)',
+                  errorMaxLines: 3,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (s) {
+                  value = parseHallPrice(s ?? '') ?? 0;
+                  return value > 0 && value <= available
+                      ? null
+                      : 'Enter ₹0.01 to ${hallPrice(available)}.';
+                },
+              ),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Reason'),
+                items: [
+                  for (final e in refundReasons.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) => reason = v,
+                validator: (v) => v == null ? 'Select a reason.' : null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (key.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: const Text('Review refund'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || review != true) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Confirm cash returned?'),
+        content: Text(
+          '${widget.student.name} · ${widget.student.code}\nReceipt R-${receipt.id}\n${refundReasons[reason]} · ${hallPrice(value)}\n\nThis records cash already returned. The balance due increases by ${hallPrice(value)}. The original receipt and membership stay in place. This entry is permanent.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('I returned the cash'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && yes == true) {
+      await load(null, null, (
+        key: const Uuid().v4(),
+        receipt: receipt.id,
+        amount: value,
+        expected: available,
+        reason: reason!,
+      ));
+    }
+  }
+
   Future<void> confirm(HallInvoice bill) async {
     if (!form.currentState!.validate()) return;
     final value = parseHallPrice(amount.text)!;
@@ -301,6 +416,11 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
               ),
+              if (retryRefund != null)
+                FilledButton(
+                  onPressed: () => load(null, null, retryRefund),
+                  child: const Text('Retry refund entry'),
+                ),
               if (retryTransfer != null)
                 FilledButton(
                   onPressed: () => load(null, retryTransfer),
@@ -442,6 +562,23 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                       ),
                       SelectableText('Receipt R-${r.id}'),
                       Text('Balance after payment ${hallPrice(r.remaining)}'),
+                      for (final f in bill.refunds.where(
+                        (f) => f.receipt == r.id,
+                      )) ...[
+                        Text(
+                          'Refunded ${hallPrice(f.amount)} · ${visitTime(f.recorded)} IST',
+                        ),
+                        Text(refundReasons[f.reason] ?? 'Cash refund'),
+                        SelectableText('Refund F-${f.id}'),
+                      ],
+                      if (!r.manualUpi && bill.available(r) == 0)
+                        const Text('Fully refunded'),
+                      if (widget.branch.role == 'owner' &&
+                          bill.available(r) > 0)
+                        OutlinedButton(
+                          onPressed: () => recordRefund(bill, r),
+                          child: const Text('Record cash refund'),
+                        ),
                       TextButton.icon(
                         onPressed: exporting ? null : () => exportReceipt(r),
                         icon: const Icon(Icons.download_outlined),

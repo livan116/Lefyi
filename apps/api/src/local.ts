@@ -274,6 +274,15 @@ export async function local() {
     ) {
       await admin.query(readFileSync("migrations/021_transfers.sql", "utf8"));
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regprocedure('public.refund_cash(uuid,uuid,uuid,uuid,uuid,uuid,integer,integer,text)') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(readFileSync("migrations/022_refunds.sql", "utf8"));
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

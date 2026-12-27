@@ -185,7 +185,7 @@ class _RegisterState extends ConsumerState<RegisterPage> {
         'outgoingPaise': record!.outgoingPaise,
       };
       summary =
-          'Opening ${hallPrice(start)}\nCounted ${hallPrice(end)}\nPaid out ${hallPrice(record!.outgoingPaise)}\nExpected ${signed(start + record!.cash - record!.outgoingPaise)}';
+          'Opening ${hallPrice(start)}\nCounted ${hallPrice(end)}\nRefunds ${hallPrice(record!.refunded)}\nPaid out ${hallPrice(record!.outgoingPaise)}\nExpected ${signed(start + record!.cash - record!.refunded - record!.outgoingPaise)}';
     } else {
       change = {'decision': decision};
       summary = decision == 'accepted'
@@ -257,6 +257,7 @@ class _RegisterState extends ConsumerState<RegisterPage> {
             if (r != null) ...[
               Text('Cash received · ${r.count} receipts'),
               Text(hallPrice(r.cash), style: theme.textTheme.headlineMedium),
+              Text('Cash refunds · ${hallPrice(r.refunded)}'),
               Text(
                 'Cash paid out · ${hallPrice(r.outgoingPaise)}',
                 style: theme.textTheme.titleMedium,

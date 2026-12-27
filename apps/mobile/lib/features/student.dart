@@ -36,6 +36,7 @@ class Visit {
 typedef AttendanceRecord = ({List<Visit> visits, String? eligibleSeat});
 
 String hallPrice(int paise) {
+  if (paise < 0) return '-${hallPrice(-paise)}';
   final fraction = paise % 100;
   return '₹${paise ~/ 100}${fraction == 0 ? '' : '.${fraction.toString().padLeft(2, '0')}'}';
 }
@@ -82,12 +83,41 @@ class HallReceipt {
   final DateTime recorded;
 }
 
+typedef RefundEntry = ({
+  String key,
+  String receipt,
+  int amount,
+  int expected,
+  String reason,
+});
+const refundReasons = {
+  'duplicate': 'Duplicate payment',
+  'wrong_amount': 'Incorrect amount',
+  'wrong_invoice': 'Wrong invoice',
+};
+
+class CashRefund {
+  CashRefund(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      receipt = data['receiptId'] as String,
+      amount = data['amountPaise'] as int,
+      reason = data['reason'] as String,
+      recorded = DateTime.parse(data['recordedAt'] as String);
+  final String id, receipt, reason;
+  final int amount;
+  final DateTime recorded;
+}
+
 class HallInvoice {
   HallInvoice(Map<String, dynamic> data)
     : number = data['invoiceNumber'] as String,
       total = data['totalPaise'] as int,
       paid = data['paidPaise'] as int,
       due = data['duePaise'] as int,
+      refunds = (data['refunds'] as List? ?? [])
+          .cast<Map<String, dynamic>>()
+          .map(CashRefund.new)
+          .toList(),
       transfers = (data['transfers'] as List? ?? [])
           .cast<Map<String, dynamic>>()
           .map(TransferReport.new)
@@ -99,6 +129,13 @@ class HallInvoice {
   final String number;
   final int total, paid, due;
   final List<HallReceipt> receipts;
+  final List<CashRefund> refunds;
+  int available(HallReceipt r) => r.manualUpi
+      ? 0
+      : r.amount -
+            refunds
+                .where((e) => e.receipt == r.id)
+                .fold<int>(0, (sum, e) => sum + e.amount);
   final List<TransferReport> transfers;
 }
 

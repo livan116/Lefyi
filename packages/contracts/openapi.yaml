@@ -153,7 +153,7 @@ paths:
                     description: Owners only. Cash since branch-local midnight and outstanding fees including future admissions.
                     required: [cashTodayPaise, outstandingPaise]
                     properties:
-                      cashTodayPaise: {type: integer, minimum: 0}
+                      cashTodayPaise: {type: integer, description: Cash received minus cash returned today. Can be negative.}
                       outstandingPaise: {type: integer, minimum: 0}
                   active: {type: integer, minimum: 0}
         default: {$ref: '#/components/responses/Error'}
@@ -518,6 +518,31 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/HallInvoice'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/receipts/{receipt}/refunds:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: receipt, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/RequestKey'}
+    post:
+      operationId: recordCashRefund
+      description: Owner records cash already returned. A reversal increases the invoice balance without changing the membership. Retry with the same key and body. Stale amounts and non-cash receipts return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amountPaise, expectedPaise, reason]
+              properties:
+                amountPaise: {type: integer, minimum: 1, maximum: 99999999}
+                expectedPaise: {type: integer, minimum: 1, maximum: 99999999, description: Amount still refundable on the original receipt}
+                reason: {type: string, enum: [duplicate, wrong_amount, wrong_invoice]}
+      responses:
+        '200': {$ref: '#/components/responses/HallInvoice'}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/receipts/{receipt}:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -810,11 +835,12 @@ components:
         application/json:
           schema:
             type: object
-            required: [day, receiptCount, cashPaise, outgoingPaise, outgoing, close]
+            required: [day, receiptCount, cashPaise, refundedPaise, outgoingPaise, outgoing, close]
             properties:
               day: {type: string, format: date}
               receiptCount: {type: integer}
               cashPaise: {type: integer}
+              refundedPaise: {type: integer, minimum: 0}
               outgoingPaise: {type: integer, minimum: 0}
               outgoing:
                 type: array
@@ -840,7 +866,7 @@ components:
         application/json:
           schema:
             type: object
-            required: [invoiceNumber, totalPaise, paidPaise, duePaise, status, receiptId, receipts, transfers]
+            required: [invoiceNumber, totalPaise, paidPaise, duePaise, status, receiptId, receipts, transfers, refunds, refundedPaise, refundId]
             properties:
               invoiceNumber: {type: string}
               totalPaise: {type: integer}
@@ -848,6 +874,20 @@ components:
               duePaise: {type: integer}
               status: {type: string, enum: [unpaid, partial, paid]}
               receiptId: {type: [string, 'null'], format: uuid}
+              refundId: {type: [string, 'null'], format: uuid}
+              refundedPaise: {type: integer, minimum: 0}
+              refunds:
+                type: array
+                items:
+                  type: object
+                  required: [id, receiptId, amountPaise, balancePaise, recordedAt, reason]
+                  properties:
+                    id: {type: string, format: uuid}
+                    receiptId: {type: string, format: uuid}
+                    amountPaise: {type: integer, minimum: 1}
+                    balancePaise: {type: integer, minimum: 0}
+                    recordedAt: {type: string, format: date-time}
+                    reason: {type: string, enum: [duplicate, wrong_amount, wrong_invoice]}
               transfers:
                 type: array
                 description: Manual reports visible to authorized branch personnel. Always empty for students.

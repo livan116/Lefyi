@@ -407,6 +407,28 @@ class StudentController {
       membership,
     );
   }
+  @Post(":student/memberships/:membership/invoice/receipts/:receipt/refunds")
+  @HttpCode(200)
+  async refund(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) membership: string,
+    @Param("receipt", uuid) receipt: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.collections.invoice(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      membership,
+      { key: nonce, trace: res.get("X-Request-Id")!, body, refund: receipt },
+    );
+  }
   @Post(":student/memberships/:membership/invoice/transfers")
   @HttpCode(200)
   async transfer(

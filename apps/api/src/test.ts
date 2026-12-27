@@ -856,7 +856,7 @@ test("isolated directory and persistent preference", async (t) => {
       const second = (await book(date(103)).expect(201)).body;
       await t.test(
         "manual UPI requires a separate owner match and stays out of cash",
-        async () => {
+        async (upi) => {
           const endpoint =
             root + "/" + profile.id + "/memberships/" + second.id + "/invoice";
           const action = (
@@ -980,6 +980,105 @@ test("isolated directory and persistent preference", async (t) => {
           await admin.query(
             "UPDATE hall_cash SET recorded_at=date_trunc('day',now(),'Asia/Kolkata')-interval '1 second' WHERE transfer_id=$1",
             [match.transferId],
+          );
+          await upi.test(
+            "cash refunds are owner-only, bounded, replay-safe and preserve receipts on mixed invoices",
+            async () => {
+              const source = final.receipts[0].id;
+              const undo = (
+                token: string,
+                amountPaise: number,
+                expectedPaise = 100,
+                nonce = randomUUID(),
+                receipt = source,
+                url = endpoint,
+              ) =>
+                http
+                  .post(url + "/receipts/" + receipt + "/refunds")
+                  .set("Authorization", token)
+                  .set("Idempotency-Key", nonce)
+                  .send({ amountPaise, expectedPaise, reason: "wrong_amount" });
+              const copy = () =>
+                http
+                  .get(endpoint + "/receipts/" + source)
+                  .set("Authorization", student)
+                  .expect(200);
+              const original = (await copy()).text;
+              await undo(student, 25).expect(403);
+              await undo(staff, 25).expect(403);
+              await undo(
+                owner,
+                25,
+                100,
+                randomUUID(),
+                source,
+                endpoint.replace(branches[0].id, lake),
+              ).expect(404);
+              await undo(
+                owner,
+                25,
+                30000,
+                randomUUID(),
+                own.receipts[0].id,
+              ).expect(409);
+              await undo(owner, 0).expect(400);
+              await undo(owner, 101).expect(409);
+              const firstKey = randomUUID();
+              const [a, b] = await Promise.all([
+                undo(owner, 25, 100, firstKey).expect(200),
+                undo(owner, 25, 100, firstKey).expect(200),
+              ]);
+              assert.equal(a.body.refundId, b.body.refundId);
+              assert.equal(a.body.refunds.length, 1);
+              assert.equal(a.body.duePaise, 19830);
+              await undo(owner, 24, 100, firstKey).expect(409);
+              await undo(owner, 25, 25, randomUUID(), a.body.refundId).expect(
+                409,
+              );
+              const race = await Promise.all([
+                undo(owner, 75, 75),
+                undo(owner, 75, 75),
+              ]);
+              assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+              const reversed = (
+                await http
+                  .get(endpoint)
+                  .set("Authorization", student)
+                  .expect(200)
+              ).body;
+              assert.equal(reversed.refundedPaise, 100);
+              assert.equal(reversed.duePaise, 19905);
+              assert.equal(reversed.receipts.length, 2);
+              assert.equal((await copy()).text, original);
+              assert.deepEqual(await summary(), {
+                cashTodayPaise: 40000,
+                outstandingPaise: 19905,
+              });
+              const replacement = await http
+                .post(endpoint + "/cash")
+                .set("Authorization", staff)
+                .set("Idempotency-Key", randomUUID())
+                .send({ amountPaise: 100, expectedPaise: 19905 })
+                .expect(200);
+              assert.equal(replacement.body.duePaise, 19805);
+              assert.equal(
+                (await undo(owner, 25, 100, firstKey).expect(200)).body
+                  .refundId,
+                a.body.refundId,
+              );
+              await admin.query(
+                "UPDATE hall_cash SET recorded_at=date_trunc('day',now(),'Asia/Kolkata')-interval '1 second' WHERE id=$1",
+                [a.body.refundId],
+              );
+              await http
+                .get(endpoint + "/receipts/" + a.body.refundId)
+                .set("Authorization", owner)
+                .expect(404);
+              await assert.rejects(
+                store.db.$executeRaw`UPDATE hall_cash SET amount=1 WHERE false`,
+                /42501|permission denied/i,
+              );
+            },
           );
         },
       );
@@ -1322,6 +1421,7 @@ test("isolated directory and persistent preference", async (t) => {
       await read(owner, "2026-02-30").expect(400);
       await read(owner, "9999-12-31").expect(400);
       assert.equal((await read(staff).expect(200)).body.cashPaise, 9905);
+      assert.equal((await read(staff).expect(200)).body.refundedPaise, 25);
       const expense = {
         category: "supplies",
         amountPaise: 1000,
@@ -1339,7 +1439,7 @@ test("isolated directory and persistent preference", async (t) => {
       }).expect(200);
       const count = {
         openingPaise: 10000,
-        countedPaise: 17900,
+        countedPaise: 17875,
         outgoingPaise: 2000,
       };
       await write(staff, { ...count, outgoingPaise: 1000 }).expect(409);
@@ -1351,7 +1451,7 @@ test("isolated directory and persistent preference", async (t) => {
       ]);
       assert.deepEqual(submissions.map((r) => r.status).sort(), [200, 409]);
       const { close } = (await read(owner).expect(200)).body;
-      assert.equal(close.expectedPaise, 17905);
+      assert.equal(close.expectedPaise, 17880);
       await write(owner, { ...expense, requestKey: randomUUID() }).expect(409);
       assert.equal((await read(owner).expect(200)).body.outgoing.length, 2);
       assert.equal(close.variancePaise, -5);

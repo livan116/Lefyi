@@ -11,6 +11,7 @@ type Payment = {
   trace: string;
   body: unknown;
   transfer?: boolean;
+  refund?: string;
 };
 function parseTransfer(body: unknown, role: string) {
   if (!body || typeof body !== "object") throw new BadRequestException();
@@ -87,8 +88,11 @@ export class Collections {
       if (!access.complete) throw new BadRequestException();
       // Drain any collections begun just before midnight before counting the completed day.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${branch}::uuid::text,18))`;
-      const [total] = await tx.$queryRaw<{ amount: bigint; count: number }[]>`
-       SELECT coalesce(sum(c.amount),0) AS amount,count(*)::int AS count FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
+      const [total] = await tx.$queryRaw<
+        { amount: bigint; refunded: bigint; count: number }[]
+      >`
+       SELECT coalesce(sum(c.amount) FILTER(WHERE c.amount>0),0) AS amount,coalesce(-sum(c.amount) FILTER(WHERE c.amount<0),0) AS refunded,
+       (count(*) FILTER(WHERE c.amount>0))::int AS count FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
        WHERE m.branch_id=${branch}::uuid AND c.transfer_id IS NULL AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
         AND c.recorded_at<(${day}::date+1)::timestamp AT TIME ZONE ${access.zone}`;
       const cashPaise = Number(total.amount);
@@ -154,8 +158,8 @@ export class Collections {
           )
             throw new BadRequestException();
           const n =
-            await tx.$executeRaw`INSERT INTO cash_close(organization_id,branch_id,day,opening,counted,receipts,submitted_by,submission,outgoing)
-            VALUES(${access.org}::uuid,${branch}::uuid,${day}::date,${openingPaise},${countedPaise},${total.amount},${actor},${edit.request}::uuid,${outgoingPaise}) ON CONFLICT DO NOTHING`;
+            await tx.$executeRaw`INSERT INTO cash_close(organization_id,branch_id,day,opening,counted,receipts,submitted_by,submission,outgoing,refunds)
+            VALUES(${access.org}::uuid,${branch}::uuid,${day}::date,${openingPaise},${countedPaise},${total.amount},${actor},${edit.request}::uuid,${outgoingPaise},${total.refunded}) ON CONFLICT DO NOTHING`;
           if (!n) throw new ConflictException();
         } else if (
           fields === "decision" &&
@@ -163,7 +167,7 @@ export class Collections {
         ) {
           if (access.role !== "owner") throw new ForbiddenException();
           const n =
-            await tx.$executeRaw`UPDATE cash_close SET decision=${decision},reviewed_at=clock_timestamp(),reviewed_by=${actor},review=${edit.request}::uuid WHERE branch_id=${branch}::uuid AND day=${day}::date AND decision IS NULL AND receipts=${total.amount}`;
+            await tx.$executeRaw`UPDATE cash_close SET decision=${decision},reviewed_at=clock_timestamp(),reviewed_by=${actor},review=${edit.request}::uuid WHERE branch_id=${branch}::uuid AND day=${day}::date AND decision IS NULL AND receipts=${total.amount} AND refunds=${total.refunded} AND outgoing=${outgoingPaise}`;
           if (!n) throw new ConflictException();
         } else throw new BadRequestException();
       }
@@ -176,7 +180,10 @@ export class Collections {
         }[]
       >`SELECT opening,counted,decision,receipts FROM cash_close WHERE branch_id=${branch}::uuid AND day=${day}::date`;
       const expectedPaise = row
-        ? row.opening + Number(row.receipts) - outgoingPaise
+        ? row.opening +
+          Number(row.receipts) -
+          outgoingPaise -
+          Number(total.refunded)
         : null;
       return {
         outgoing,
@@ -184,6 +191,7 @@ export class Collections {
         day,
         receiptCount: total.count,
         cashPaise,
+        refundedPaise: Number(total.refunded),
         close: row
           ? {
               openingPaise: row.opening,
@@ -225,7 +233,7 @@ export class Collections {
         to_char(m.first_day,'YYYY-MM-DD') AS first,to_char(m.end_exclusive-1,'YYYY-MM-DD') AS end
         FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
         JOIN branch b ON b.id=m.branch_id JOIN organization o ON o.id=m.organization_id
-        WHERE c.id=${receipt}::uuid AND m.id=${id}::uuid AND m.branch_id=${branch}::uuid AND m.student_id=${student}::uuid`;
+        WHERE c.id=${receipt}::uuid AND c.amount>0 AND m.id=${id}::uuid AND m.branch_id=${branch}::uuid AND m.student_id=${student}::uuid`;
       if (!row) throw new NotFoundException();
       const money = (value: number) =>
         "INR " +
@@ -272,7 +280,33 @@ export class Collections {
  WHERE m.branch_id=${branch}::uuid AND m.student_id=${student}::uuid AND m.id=${id}::uuid AND m.price_paise>0 AND a.principal=${actor} AND a.revoked_at IS NULL`;
       if (!bill) throw new NotFoundException();
       let receiptId: string | null = null;
-      if (payment?.transfer) {
+      let refundId: string | null = null;
+      if (payment?.refund) {
+        if (bill.role !== "owner") throw new ForbiddenException();
+        const body = payment.body;
+        if (
+          !body ||
+          typeof body !== "object" ||
+          Object.keys(body).sort().join(",") !==
+            "amountPaise,expectedPaise,reason"
+        )
+          throw new BadRequestException();
+        const { amountPaise, expectedPaise, reason } = body as Record<
+          string,
+          unknown
+        >;
+        parse({ amountPaise, expectedPaise });
+        if (
+          typeof reason !== "string" ||
+          !["duplicate", "wrong_amount", "wrong_invoice"].includes(reason)
+        )
+          throw new BadRequestException();
+        const [result] = await tx.$queryRaw<
+          { id: string | null }[]
+        >`SELECT refund_cash(${branch}::uuid,${student}::uuid,${id}::uuid,${payment.refund}::uuid,${payment.key}::uuid,${payment.trace}::uuid,${amountPaise}::int,${expectedPaise}::int,${reason}::text) AS id`;
+        if (!result.id) throw new ConflictException();
+        refundId = result.id;
+      } else if (payment?.transfer) {
         const { amountPaise, reference, transferId, decision } = parseTransfer(
           payment.body,
           bill.role,
@@ -293,8 +327,16 @@ export class Collections {
         receiptId = result.id;
       }
       // A concurrent match must appear with its receipt in the same snapshot.
-      const [{ receipts, transfers }] = await tx.$queryRaw<
+      const [{ receipts, transfers, refunds }] = await tx.$queryRaw<
         {
+          refunds: {
+            id: string;
+            receiptId: string;
+            amountPaise: number;
+            balancePaise: number;
+            reason: string;
+            recordedAt: string;
+          }[];
           receipts: {
             id: string;
             amountPaise: number;
@@ -313,13 +355,18 @@ export class Collections {
       >`
         SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
           'id',id,'amountPaise',amount,'balancePaise',balance_before-amount,'recordedAt',recorded_at,
-          'method',CASE WHEN transfer_id IS NULL THEN 'cash' ELSE 'manual_upi' END) ORDER BY balance_before)
-          FROM hall_cash WHERE membership_id=${id}::uuid),'[]'::jsonb) AS receipts,
+          'method',CASE WHEN transfer_id IS NULL THEN 'cash' ELSE 'manual_upi' END) ORDER BY recorded_at DESC,id)
+          FROM hall_cash WHERE membership_id=${id}::uuid AND amount>0),'[]'::jsonb) AS receipts,
+        coalesce((SELECT jsonb_agg(jsonb_build_object(
+          'id',id,'receiptId',reverses,'amountPaise',-amount,'balancePaise',balance_before-amount,'reason',refund_reason,'recordedAt',recorded_at)
+          ORDER BY recorded_at DESC,id) FROM hall_cash WHERE membership_id=${id}::uuid AND amount<0),'[]'::jsonb) AS refunds,
         coalesce((SELECT jsonb_agg(jsonb_build_object(
           'id',id,'amountPaise',amount,'reference',reference,'reportedAt',reported_at,
           'status',coalesce(decision,'pending')) ORDER BY reported_at DESC,id)
           FROM hall_transfer WHERE membership_id=${id}::uuid),'[]'::jsonb) AS transfers`;
-      const paidPaise = receipts.reduce((sum, r) => sum + r.amountPaise, 0);
+      const refundedPaise = refunds.reduce((sum, r) => sum + r.amountPaise, 0);
+      const paidPaise =
+        receipts.reduce((sum, r) => sum + r.amountPaise, 0) - refundedPaise;
       const duePaise = bill.totalPaise - paidPaise;
       return {
         invoiceNumber: bill.invoiceNumber,
@@ -328,6 +375,9 @@ export class Collections {
         duePaise,
         status: duePaise === 0 ? "paid" : paidPaise ? "partial" : "unpaid",
         receiptId,
+        refunds,
+        refundedPaise,
+        refundId,
         transfers,
         receipts,
       };

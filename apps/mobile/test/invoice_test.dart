@@ -9,6 +9,22 @@ import 'package:lefyi/features/workspace.dart';
 class BillingApi extends WorkspaceApi {
   BillingApi() : super('http://localhost/');
   final entries = <CashEntry>[];
+  bool showReceipt = false;
+  final refunds = <RefundEntry>[];
+  @override
+  Future<HallInvoice> refund(
+    String branch,
+    String student,
+    String membership,
+    RefundEntry entry,
+  ) async {
+    refunds.add(entry);
+    if (refunds.length == 1) {
+      throw DioException(requestOptions: RequestOptions(path: 'refunds'));
+    }
+    return invoice(branch, student, membership);
+  }
+
   final reports = <TransferAction>[];
   @override
   Future<HallInvoice> transfer(
@@ -36,6 +52,16 @@ class BillingApi extends WorkspaceApi {
     }
     return HallInvoice({
       'invoiceNumber': 'H-one',
+      'refunds': [
+        if (refunds.isNotEmpty)
+          {
+            'id': 'r1',
+            'receiptId': 'original',
+            'recordedAt': '2026-12-02T09:00:00Z',
+            'amountPaise': refunds.first.amount,
+            'reason': refunds.first.reason,
+          },
+      ],
       'transfers': [
         if (reports.isNotEmpty)
           {
@@ -49,6 +75,14 @@ class BillingApi extends WorkspaceApi {
       'paidPaise': cash?.amount ?? 0,
       'duePaise': 49905 - (cash?.amount ?? 0),
       'receipts': [
+        if (showReceipt)
+          {
+            'id': 'original',
+            'amountPaise': 9905,
+            'balancePaise': 40000,
+            'method': 'cash',
+            'recordedAt': '2026-12-01T10:00:00Z',
+          },
         if (cash != null)
           {
             'id': 'one',
@@ -109,6 +143,45 @@ void main() {
     return api;
   }
 
+  testWidgets('only owners confirm a cash refund and retry with the same key', (
+    tester,
+  ) async {
+    final api = BillingApi()..showReceipt = true;
+    addTearDown(api.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 960);
+    addTearDown(tester.view.reset);
+    Future<void> press(String label) async {
+      final control = find.text(label);
+      await tester.ensureVisible(control);
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    await open(tester, 'staff', fixture: api);
+    expect(find.text('Record cash refund'), findsNothing);
+    await open(tester, 'owner', fixture: api);
+    await press('Record cash refund');
+    final input = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(input, '100');
+    await press('Reason');
+    await press('Incorrect amount');
+    await press('Review refund');
+    expect(find.textContaining('Enter ₹0.01'), findsOneWidget);
+    await tester.enterText(input, '99.05');
+    await press('Review refund');
+    expect(api.refunds, isEmpty);
+    await press('I returned the cash');
+    await press('Retry refund entry');
+    expect(api.refunds.first, api.refunds.last);
+    expect(api.refunds.length, 2);
+    expect(find.text('Fully refunded'), findsOneWidget);
+    expect(find.text('Record cash refund'), findsNothing);
+  });
   testWidgets('student has read-only invoice access', (tester) async {
     await open(tester, 'student');
     expect(find.text('₹499.05'), findsOneWidget);

@@ -85,7 +85,7 @@ The sandbox accepts ₹0 through ₹999999.99 per plan. The total is stored in i
 
 ### Record a sandbox cash payment
 
-As Owner or Staff, select **Students → Memberships → Balance and receipts** on a priced membership. Enter the cash received, select **Record cash** and review the student, amount and remaining balance before confirming. Each confirmed entry creates one permanent demo receipt. A linked student can view the same receipt under **My profile → My membership**. Use synthetic data only. The demo cannot process real money, issue tax documents or reverse a receipt.
+As Owner or Staff, select **Students → Memberships → Balance and receipts** on a priced membership. Enter the cash received, select **Record cash** and review the student, amount and remaining balance before confirming. Each confirmed entry creates one permanent demo receipt. A linked student can view the same receipt under **My profile → My membership**. Use synthetic data only. The demo cannot process real money or issue tax documents.
 
 After a timeout, use **Retry same entry** to reuse the original key. If you leave the screen, refresh and check the receipt history before entering anything else. A concurrent payment changes the balance and invalidates other submissions based on the old amount. The API rejects overpayment and permits partial payments. Cash totals exclude Lefyi subscription revenue.
 
@@ -99,11 +99,17 @@ As Owner, open the same invoice. Review the amount and reference against the hal
 
 Students can see matched receipts without internal transfer references. The daily drawer and owner cash totals include cash only. Use the latest client for manual transfers because older builds label all receipts as cash.
 
+### Record a cash refund
+
+As Owner, choose **Record cash refund** below the original cash receipt. Enter the amount already returned in the demo and select the reason. Review the student, receipt and amount before confirming. The app records a permanent reversal, leaves the original receipt intact and increases the outstanding balance. Membership dates and seat reservations stay unchanged. The owner dashboard shows cash received minus refunds since branch-local midnight. Refunds count on the day of return, even for an older payment.
+
+If the connection fails, retry the same entry or refresh the invoice and check the refund history. Do not return cash twice. Only cash receipts support refunds. The demo has no transfer reversal or online refund provider.
+
 ### Close a day
 
 As Owner, choose **Daily cash close** on the branch home screen. Select a completed IST day. Record any cash spent on supplies, maintenance or utilities, and any withdrawals, before staff count the drawer. These entries are permanent. Check the list after a connection failure before entering another amount.
 
-As Staff, choose the same day and submit the opening float and counted cash. Expected cash equals the opening float plus receipts minus expenses and withdrawals. A changed outgoing total requires refreshing the register before submitting. Each branch has one count per day. As Owner, open the same date to accept the count or flag it for investigation. The decision is final in this demo. A branch needs a separate staff member to submit the count. Refunds are still unsupported.
+As Staff, choose the same day and submit the opening float and counted cash. Expected cash equals the opening float plus cash receipts minus refunds, expenses and withdrawals. A changed outgoing total requires refreshing the register before submitting. Each branch has one count per day. As Owner, open the same date to accept the count or flag it for investigation. The decision is final in this demo. A branch needs a separate staff member to submit the count.
 
 Plans are immutable and scoped to a branch schedule version. Changing the opening hours retires earlier versions from new admissions. Existing memberships retain their plan name, hours and dates. For an adjacent renewal, choose the first date after the previous plan's final session start. A separate admission confirmation is required.
 

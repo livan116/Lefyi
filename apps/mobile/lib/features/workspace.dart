@@ -47,6 +47,7 @@ class Seat {
 class DailyCash {
   DailyCash(Map<String, dynamic> data)
     : cash = data['cashPaise'] as int,
+      refunded = data['refundedPaise'] as int? ?? 0,
       outgoing = (data['outgoing'] as List)
           .cast<Map<String, dynamic>>()
           .map(
@@ -64,6 +65,7 @@ class DailyCash {
       variance = data['close']?['variancePaise'] as int?,
       decision = data['close']?['decision'] as String?;
   final int cash, count;
+  final int refunded;
   final int outgoingPaise;
   final List<({String category, int amount})> outgoing;
   final int? opening, counted, expected, variance;
@@ -369,6 +371,27 @@ class WorkspaceApi {
       cancelToken: _cancel,
     );
     return Uint8List.fromList(response.data!);
+  }
+
+  Future<HallInvoice> refund(
+    String branch,
+    String student,
+    String membership,
+    RefundEntry entry,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = entry.key;
+    final result = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/students/$student/memberships/$membership/invoice/receipts/${entry.receipt}/refunds',
+      options: options,
+      cancelToken: _cancel,
+      data: {
+        'amountPaise': entry.amount,
+        'expectedPaise': entry.expected,
+        'reason': entry.reason,
+      },
+    );
+    return HallInvoice(result.data!);
   }
 
   Future<HallInvoice> transfer(
