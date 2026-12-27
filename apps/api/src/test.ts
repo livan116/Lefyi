@@ -1272,6 +1272,41 @@ test("isolated directory and persistent preference", async (t) => {
             "review",
           );
           await checkout(owner, {}, randomUUID(), other).expect(409);
+          const resolve = (token: string) =>
+            checkout(
+              token,
+              { order: delayed, action: "return" },
+              randomUUID(),
+              other,
+            );
+          await resolve(student).expect(409);
+          await resolve(staff).expect(409);
+          await checkout(owner, { order, action: "return" }).expect(409);
+          const returned = await Promise.all([
+            resolve(owner).expect(200),
+            resolve(owner).expect(200),
+          ]);
+          assert.deepEqual(returned[0].body, returned[1].body);
+          assert.equal(returned[0].body.state, "returned");
+          const audit = async () =>
+            (
+              await admin.query(
+                "SELECT returned_by,returned_at,return_request FROM sandbox_order WHERE id=$1",
+                [delayed],
+              )
+            ).rows[0];
+          const initial = await audit();
+          assert.ok(
+            initial.returned_by &&
+              initial.returned_at &&
+              initial.return_request,
+          );
+          await resolve(owner).expect(200);
+          assert.deepEqual(await audit(), initial);
+          const fresh = (
+            await checkout(owner, {}, randomUUID(), other).expect(200)
+          ).body;
+          assert.equal(fresh.amountPaise, 49805);
           const totals = (
             await http
               .get(path + "/" + branches[0].id + "/dashboard")
@@ -1285,6 +1320,27 @@ test("isolated directory and persistent preference", async (t) => {
             simulatedTodayPaise: 19805,
             outstandingPaise: 49805,
           });
+          await checkout(
+            owner,
+            { order: fresh.order, action: "delay" },
+            randomUUID(),
+            other,
+          ).expect(200);
+          await admin.query(
+            "UPDATE sandbox_order SET decided_at=now()-interval '3 minutes' WHERE id=$1",
+            [fresh.order],
+          );
+          assert.equal(await worker.reconcile(), 1);
+          assert.equal(await worker.reconcile(), 0);
+          const reopened = (
+            await http
+              .get(invoice.replace(second.id, next.id))
+              .set("Authorization", owner)
+              .expect(200)
+          ).body;
+          assert.equal(reopened.duePaise, 0);
+          assert.equal(reopened.receipts.length, 2);
+          assert.equal(reopened.checkout.state, "captured");
           await admin.query(
             "UPDATE hall_cash SET recorded_at=date_trunc('day',now(),'Asia/Kolkata')-interval '1 second' WHERE online_id=$1",
             [order],

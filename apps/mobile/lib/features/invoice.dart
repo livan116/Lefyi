@@ -488,11 +488,42 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                 const SizedBox(height: 16),
                 Text('Test checkout', style: theme.textTheme.titleMedium),
                 const Text('Simulation only. No money moves.'),
-                if (order?.state == 'review')
+                if (order != null && order.state == 'review') ...[
                   const Text(
                     'The balance changed during checkout. Payment held for review. Do not pay again.',
-                  )
-                else if (order != null && order.state == 'pending') ...[
+                  ),
+                  Text('Held amount ${hallPrice(order.amount)}'),
+                  if (widget.branch.role == 'owner')
+                    OutlinedButton(
+                      onPressed: () async {
+                        final confirmReturn = await showDialog<bool>(
+                          context: context,
+                          builder: (dialog) => AlertDialog(
+                            title: const Text('Return held test payment?'),
+                            content: Text(
+                              'Return the simulated ${hallPrice(order.amount)} for ${bill.number}. The outstanding balance stays at ${hallPrice(bill.due)}. No cash changes hands.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialog, false),
+                                child: const Text('Cancel'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(dialog, true),
+                                child: const Text('Confirm return'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (mounted &&
+                            confirmReturn == true &&
+                            invoice?.checkout?.id == order.id) {
+                          simulate('return');
+                        }
+                      },
+                      child: const Text('Return held test payment'),
+                    ),
+                ] else if (order != null && order.state == 'pending') ...[
                   Text('Pending payment of ${hallPrice(order.amount)}'),
                   Wrap(
                     spacing: 8,
@@ -520,6 +551,10 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                 ] else ...[
                   if (order?.state == 'failed')
                     const Text('Payment declined. No credit was applied.'),
+                  if (order?.state == 'returned')
+                    const Text(
+                      'Held test payment returned. No credit was applied.',
+                    ),
                   FilledButton(
                     onPressed: () => simulate('start'),
                     child: const Text('Start test checkout'),

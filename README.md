@@ -105,7 +105,9 @@ Students can see matched receipts without internal transfer references. The dail
 
 Use a demo build with a synthetic invoice. Open **Balance and receipts** as the owner or linked student and select **Start test checkout**. The API fixes the amount from the current balance. Only the person who started the order can simulate approval, decline or a delayed confirmation. No money moves and no payment credentials are needed.
 
-After **Delay confirmation**, the balance stays due until **Check payment status** or a background check processes the stored outcome. The local API checks up to 20 outcomes every minute once they are two minutes old. Refresh the invoice to see the receipt. A second delivery cannot create a second credit. If a cash entry changed the balance first, the order stays under review and blocks new online orders. Manual resolution of review cases is still pending.
+After **Delay confirmation**, the balance stays due until **Check payment status** or a background check processes the stored outcome. The local API checks up to 20 outcomes every minute once they are two minutes old. Refresh the invoice to see the receipt. A second delivery cannot create a second credit.
+
+If a cash entry changed the balance first, the order stays under review and blocks new online orders. As owner, select **Return held test payment** and check the amount before confirming. This records a simulated return of the full uncredited amount, preserves the existing cash receipt and allows a fresh checkout for any outstanding balance. Students can see the review state but cannot resolve it.
 
 Simulated receipts stay out of cash totals and cannot be refunded as cash. The local simulator signs events with a temporary process key. It does not connect to a payment gateway.
 

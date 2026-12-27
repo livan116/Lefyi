@@ -204,7 +204,7 @@ paths:
                   required: [order, action]
                   properties:
                     order: {type: string, format: uuid}
-                    action: {type: string, enum: [capture, fail, delay, reconcile]}
+                    action: {type: string, enum: [capture, fail, delay, reconcile, return], description: Only an owner may return a held simulated payment.}
       responses:
         '200':
           description: Order or delivery result
@@ -215,7 +215,7 @@ paths:
                 required: [order, state, amountPaise]
                 properties:
                   order: {type: string, format: uuid}
-                  state: {type: string, enum: [pending, captured, failed, review, duplicate]}
+                  state: {type: string, enum: [pending, captured, failed, review, returned, duplicate]}
                   amountPaise: {type: integer, minimum: 1}
         '400': {description: Invalid key or action}
         '401': {description: Missing or invalid session}
@@ -946,7 +946,7 @@ components:
                 required: [id, state, amountPaise, canSimulate]
                 properties:
                   id: {type: string, format: uuid}
-                  state: {type: string, enum: [pending, captured, failed, review]}
+                  state: {type: string, enum: [pending, captured, failed, review, returned]}
                   amountPaise: {type: integer, minimum: 1}
                   canSimulate: {type: boolean}
               paidPaise: {type: integer}

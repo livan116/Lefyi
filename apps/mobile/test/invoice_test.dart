@@ -72,7 +72,12 @@ class BillingApi extends WorkspaceApi {
       if (outcome != null)
         'checkout': {
           'id': 'checkout',
-          'state': outcome == 'fail' ? 'failed' : 'pending',
+          'state': switch (outcome) {
+            'fail' => 'failed',
+            'review' => 'review',
+            'return' => 'returned',
+            _ => 'pending',
+          },
           'amountPaise': 49905,
           'canSimulate': outcome == 'start',
         },
@@ -166,6 +171,26 @@ void main() {
     await tester.pumpAndSettle();
     return api;
   }
+
+  testWidgets('only the owner can confirm a held test payment return', (
+    tester,
+  ) async {
+    final api = BillingApi()
+      ..sandboxEnabled = true
+      ..outcome = 'review';
+    addTearDown(api.dispose);
+    await open(tester, 'student', fixture: api);
+    expect(find.textContaining('Payment held for review'), findsOneWidget);
+    expect(find.text('Return held test payment'), findsNothing);
+    await open(tester, 'owner', fixture: api);
+    await tester.tap(find.text('Return held test payment'));
+    await tester.pumpAndSettle();
+    expect(api.outcome, 'review');
+    await tester.tap(find.text('Confirm return'));
+    await tester.pumpAndSettle();
+    expect(api.outcome, 'return');
+    expect(find.text('Start test checkout'), findsOneWidget);
+  });
 
   testWidgets('student can decline and retry a test checkout', (tester) async {
     final api = BillingApi()..sandboxEnabled = true;

@@ -102,9 +102,19 @@ export class SandboxPayments {
       typeof order !== "string" ||
       !identifier.test(order) ||
       typeof action !== "string" ||
-      !["capture", "fail", "delay", "reconcile"].includes(action)
+      !["capture", "fail", "delay", "reconcile", "return"].includes(action)
     )
       throw new BadRequestException();
+    if (action === "return") {
+      return this.db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
+        const [row] = await tx.$queryRaw<
+          { amount: number | null }[]
+        >`SELECT sandbox_return(${branch}::uuid,${student}::uuid,${membership}::uuid,${order}::uuid,${trace}::uuid) AS amount`;
+        if (row.amount === null) throw new ConflictException();
+        return { order, state: "returned", amountPaise: row.amount };
+      });
+    }
     const outcome =
       action === "fail"
         ? "failed"
