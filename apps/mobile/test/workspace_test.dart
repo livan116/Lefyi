@@ -83,7 +83,59 @@ class TestApi extends WorkspaceApi {
   }
 }
 
+class FirstOwnerApi extends TestApi {
+  FirstOwnerApi() {
+    empty = true;
+  }
+  @override
+  bool get founder => true;
+  @override
+  Future<String> registerHall(
+    String organization,
+    String branch,
+    String key,
+  ) async {
+    expect(role, 'founder');
+    expect(organization, 'Banyan');
+    expect(branch, 'Central');
+    expect(key, isNotEmpty);
+    role = 'owner';
+    empty = false;
+    return 'a';
+  }
+}
+
 void main() {
+  testWidgets('first owner enters a hall and sees remaining setup', (
+    tester,
+  ) async {
+    final api = FirstOwnerApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: const Lefyi(),
+      ),
+    );
+    Future<void> tap(String name) async {
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(name));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('New owner');
+    await tap('Set up your hall');
+    await tap('Create hall');
+    expect(find.text('Enter a name.'), findsNWidgets(2));
+    await tester.enterText(find.byType(TextFormField).first, 'Banyan');
+    await tester.enterText(find.byType(TextFormField).last, 'Central');
+    await tap('Create hall');
+    expect(api.selected, 'a');
+    expect(find.text('Finish setup'), findsOneWidget);
+    expect(find.text('Central'), findsOneWidget);
+  });
   testWidgets(
     'branch setup validates fields and safely retries an uncertain response',
     (tester) async {

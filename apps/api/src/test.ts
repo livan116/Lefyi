@@ -901,6 +901,42 @@ test("isolated directory and persistent preference", async (t) => {
       );
     },
   );
+  await t.test(
+    "a new owner starts one isolated organization and resumes setup",
+    async () => {
+      const founder = await signIn("founder");
+      const input = { organization: "  Pine Library ", branch: "Central" };
+      const key = randomUUID();
+      const register = (token: string, body: object = input, nonce = key) =>
+        http
+          .post("/api/v1/me/organizations")
+          .set("Authorization", token)
+          .set("Idempotency-Key", nonce)
+          .send(body);
+      for (const token of [owner, staff, student])
+        await register(token).expect(404);
+      await register(founder, { ...input, role: "owner" }).expect(400);
+      await register(founder, { ...input, branch: " " }).expect(400);
+      assert.deepEqual((await get(founder)).body.branches, []);
+      const [a, b] = await Promise.all([
+        register(founder).expect(201),
+        register(founder).expect(201),
+      ]);
+      assert.equal(a.body.id, b.body.id);
+      await register(founder, input, randomUUID()).expect(409);
+      const id = a.body.id;
+      await choose(owner, id).expect(404);
+      await choose(founder, branches[0].id).expect(404);
+      await choose(founder, id).expect(200);
+      const again = (await get(await signIn("founder")).expect(200)).body;
+      assert.equal(again.selected, id);
+      assert.equal(again.branches.length, 1);
+      assert.equal(again.branches[0].organization, "Pine Library");
+      assert.equal(again.branches[0].opens, null);
+      assert.equal(again.branches[0].role, "owner");
+      assert.equal((await store.dashboard("demo:founder", id)).seats, 0);
+    },
+  );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
 });

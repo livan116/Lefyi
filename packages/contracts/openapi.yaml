@@ -3,6 +3,34 @@ info: {title: Lefyi local workspace, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{bearer: []}]
 paths:
+  /me/organizations:
+    post:
+      operationId: registerFirstHall
+      description: Local sandbox only. Initializes the New owner account once with one organization and first branch.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization, branch]
+              additionalProperties: false
+              properties:
+                organization: {type: string, minLength: 1, maxLength: 60}
+                branch: {type: string, minLength: 1, maxLength: 60}
+      responses:
+        '201':
+          description: First branch identifier
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{id}/closures:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -127,7 +155,7 @@ paths:
       operationId: demoSignIn
       security: []
       parameters:
-        - {name: actor, in: path, required: true, schema: {type: string, enum: [owner, staff, student, recruit]}}
+        - {name: actor, in: path, required: true, schema: {type: string, enum: [owner, staff, student, recruit, founder]}}
       responses:
         '201':
           description: Local demo only, expires after 15 minutes

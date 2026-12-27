@@ -86,6 +86,24 @@ class WorkspaceApi {
   String? _token;
   bool _recruit = false;
   bool get recruit => _recruit;
+  bool _founder = false;
+  bool get founder => _founder;
+  Future<String> registerHall(
+    String organization,
+    String branch,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/organizations',
+      options: options,
+      cancelToken: _cancel,
+      data: {'organization': organization, 'branch': branch},
+    );
+    return response.data!['id'] as String;
+  }
+
   Future<List<Closure>> closures(
     String branch, {
     String? close,
@@ -122,6 +140,7 @@ class WorkspaceApi {
     );
     _token = response.data!['token'] as String;
     _recruit = actor == 'recruit';
+    _founder = actor == 'founder';
   }
 
   Future<List<StaffInvite>> invitations(String? branch) async {
@@ -470,6 +489,7 @@ class WorkspaceApi {
     _cancel = CancelToken();
     _token = null;
     _recruit = false;
+    _founder = false;
   }
 
   Future<void> logout() async {

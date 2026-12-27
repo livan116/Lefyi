@@ -37,6 +37,12 @@ Use the device ID from flutter devices. For an iOS simulator use macOS, Xcode an
 
 Run the role smoke test after the main test suite. It uses real HTTP with the synthetic profiles and pilot membership created by the suite. For Android UI automation, run `./infra/android-smoke.ps1 -Device emulator-5580 -WithMembership` from the repository root after installing the debug build. Substitute your emulator ID.
 
+### Start an empty hall
+
+Choose **New owner** → **Set up your hall**. Enter a fictional organization and first branch name. Saving creates an isolated workspace in Asia/Kolkata without a payment card. Set daily hours and then open Seats to add inventory. These steps persist independently. Staff invitations are optional. Use Students to register a profile and open Memberships to set up shifts and admissions.
+
+This is one shared demo identity per local database. The first hall persists across sign-ins. The original Owner account still opens the preconfigured demo. Migration 013 restricts first-time registration to the New owner identity. Managed contact verification and production registration remain outstanding.
+
 ### Check access
 
 Choose Owner and switch between Central and Lakeside. Sign out and sign back in to check the saved branch. Staff can use only Central at Banyan. Student can switch organizations between Banyan and Lotus. Refresh rechecks grants. Selections are preferences and never authorize access. Sessions are held in memory and expire after 15 minutes. Demo accounts share preferences by role.

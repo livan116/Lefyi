@@ -29,7 +29,7 @@ import { Students } from "./students";
 import { Memberships } from "./memberships";
 import { Attendance } from "./attendance";
 import { parseHours } from "./hours";
-import { setupBranch } from "./branch-setup";
+import { registerHall, setupBranch } from "./branch-setup";
 import { Staff } from "./staff";
 import { Closures } from "./closures";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -387,6 +387,24 @@ class SetupController {
     @Inject("identity") private auth: Identity,
     private store: Workspaces,
   ) {}
+  @Post()
+  async firstHall(
+    @Headers("authorization") header: string,
+    @Res({ passthrough: true }) res: Response,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const actor = await this.auth.verify(bearer(header));
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return registerHall(
+      this.store.db,
+      actor,
+      nonce,
+      res.get("X-Request-Id")!,
+      body,
+    );
+  }
   @Post(":org/branches")
   async create(
     @Headers("authorization") header: string,

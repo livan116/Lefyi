@@ -59,6 +59,27 @@ class Dashboard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (ref.read(apiProvider).founder &&
+            branch.role == 'owner' &&
+            (branch.opens == null || summary.seats == 0))
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Finish setup', style: theme.textTheme.titleMedium),
+                  if (branch.opens == null)
+                    const Text('Set daily hours to unlock the seat list.'),
+                  if (summary.seats == 0)
+                    const Text('Add seats before your first admission.'),
+                  const Text(
+                    'Your progress is saved. Staff invitations are optional.',
+                  ),
+                ],
+              ),
+            ),
+          ),
         Row(
           children: [
             Expanded(

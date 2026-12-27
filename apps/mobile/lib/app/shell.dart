@@ -11,6 +11,7 @@ import '../features/dashboard.dart';
 import '../features/branch_setup.dart';
 import '../features/staff.dart';
 import '../features/closures.dart';
+import '../features/first_hall.dart';
 
 ThemeData theme(bool dark) {
   final scheme =
@@ -119,12 +120,22 @@ class Shell extends ConsumerWidget {
           const SizedBox(height: 8),
           const Text('Explore branch access using local sample accounts.'),
           const SizedBox(height: 24),
-          for (final role in ['Owner', 'Staff', 'Student', 'New hire'])
+          for (final role in [
+            'Owner',
+            'Staff',
+            'Student',
+            'New hire',
+            'New owner',
+          ])
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: FilledButton.tonal(
                 onPressed: () => session.open(
-                  actor: role == 'New hire' ? 'recruit' : role.toLowerCase(),
+                  actor: switch (role) {
+                    'New hire' => 'recruit',
+                    'New owner' => 'founder',
+                    _ => role.toLowerCase(),
+                  },
                 ),
                 child: Text(role),
               ),
@@ -231,7 +242,21 @@ class Shell extends ConsumerWidget {
               style: text.headlineSmall,
             ),
             const SizedBox(height: 16),
-            if (directory.branches.isEmpty)
+            if (directory.branches.isEmpty && ref.read(apiProvider).founder)
+              FilledButton(
+                onPressed: () async {
+                  final id = await Navigator.push<String>(
+                    context,
+                    MaterialPageRoute(builder: (_) => const FirstHall()),
+                  );
+                  if (context.mounted && id != null) {
+                    await session.open(branch: id);
+                    if (context.mounted) context.go('/');
+                  }
+                },
+                child: const Text('Set up your hall'),
+              )
+            else if (directory.branches.isEmpty)
               const Text('Ask the hall owner to check your access.'),
             for (final b in directory.branches)
               Card(

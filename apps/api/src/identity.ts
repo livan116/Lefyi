@@ -43,7 +43,7 @@ export class DemoIdentity implements Identity {
       throw Error("Local demo only");
   }
   issue(actor: string) {
-    if (!["owner", "staff", "student", "recruit"].includes(actor))
+    if (!["owner", "staff", "student", "recruit", "founder"].includes(actor))
       throw new UnauthorizedException();
     for (const [key, s] of this.sessions)
       if (s.expires <= Date.now()) this.sessions.delete(key);
