@@ -44,6 +44,20 @@ class Seat {
   final bool available;
 }
 
+class DailyCash {
+  DailyCash(Map<String, dynamic> data)
+    : cash = data['cashPaise'] as int,
+      count = data['receiptCount'] as int,
+      opening = data['close']?['openingPaise'] as int?,
+      counted = data['close']?['countedPaise'] as int?,
+      expected = data['close']?['expectedPaise'] as int?,
+      variance = data['close']?['variancePaise'] as int?,
+      decision = data['close']?['decision'] as String?;
+  final int cash, count;
+  final int? opening, counted, expected, variance;
+  final String? decision;
+}
+
 class BranchSummary {
   BranchSummary(Map<String, dynamic> data)
     : updated = data['updated'] as String,
@@ -330,6 +344,21 @@ class WorkspaceApi {
     return Student(r.data!);
   }
 
+  Future<Uint8List> receipt(
+    String branch,
+    String student,
+    String membership,
+    String id,
+  ) async {
+    final options = _options..responseType = ResponseType.bytes;
+    final response = await _dio.get<List<int>>(
+      'me/branches/$branch/students/$student/memberships/$membership/invoice/receipts/$id',
+      options: options,
+      cancelToken: _cancel,
+    );
+    return Uint8List.fromList(response.data!);
+  }
+
   Future<HallInvoice> invoice(
     String branch,
     String student,
@@ -530,6 +559,27 @@ class WorkspaceApi {
           .toList(growable: false),
       eligibleSeat: data['eligibleSeat'] as String?,
     );
+  }
+
+  Future<DailyCash> register(
+    String branch,
+    String day, {
+    Map<String, Object>? change,
+  }) async {
+    final url = 'me/branches/$branch/register/$day';
+    final response = change == null
+        ? await _dio.get<Map<String, dynamic>>(
+            url,
+            options: _options,
+            cancelToken: _cancel,
+          )
+        : await _dio.post<Map<String, dynamic>>(
+            url,
+            options: _options,
+            cancelToken: _cancel,
+            data: change,
+          );
+    return DailyCash(response.data!);
   }
 
   Future<BranchSummary> dashboard(String branch) async {

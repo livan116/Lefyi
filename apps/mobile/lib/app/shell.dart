@@ -8,6 +8,7 @@ import '../features/hours.dart';
 import '../features/seats.dart';
 import '../features/students.dart';
 import '../features/dashboard.dart';
+import '../features/register.dart';
 import '../features/branch_setup.dart';
 import '../features/staff.dart';
 import '../features/closures.dart';
@@ -213,6 +214,12 @@ class Shell extends ConsumerWidget {
                 onPressed: () => openPage(SeatsPage(branch)),
                 icon: const Icon(Icons.event_seat_outlined),
                 label: const Text('Seats'),
+              ),
+            if (branch.role != 'student')
+              TextButton.icon(
+                icon: const Icon(Icons.point_of_sale),
+                onPressed: () => openPage(RegisterPage(branch)),
+                label: const Text('Daily cash close'),
               ),
             if (branch.role == 'owner')
               TextButton.icon(

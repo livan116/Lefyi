@@ -759,6 +759,17 @@ test("isolated directory and persistent preference", async (t) => {
           assert.deepEqual(pair[0].body, pair[1].body);
           assert.equal(pair[0].body.status, "partial");
           assert.equal(pair[0].body.duePaise, 40000);
+          const file = endpoint + "/receipts/" + pair[0].body.receiptId;
+          const copy = await view(student, file)
+            .expect(200)
+            .expect("Content-Type", /text\/plain/)
+            .expect("Cache-Control", "no-store");
+          assert.match(copy.text, /Cash received INR 99\.05/);
+          assert.match(copy.text, /Balance at issue INR 400\.00/);
+          await view(student, file.replace(record.id, randomUUID())).expect(
+            404,
+          );
+          await view(staff, file.replace(branches[0].id, lake)).expect(404);
           const totals = async () =>
             (
               await http
@@ -782,6 +793,7 @@ test("isolated directory and persistent preference", async (t) => {
           assert.equal(paid.status, "paid");
           assert.equal(paid.duePaise, 0);
           assert.equal(paid.paidPaise, 49905);
+          assert.equal((await view(owner, file).expect(200)).text, copy.text);
           assert.deepEqual(await totals(), {
             cashTodayPaise: 49905,
             outstandingPaise: 0,
@@ -1161,6 +1173,46 @@ test("isolated directory and persistent preference", async (t) => {
       assert.equal((await store.dashboard("demo:founder", id)).seats, 0);
     },
   );
+  await t.test(
+    "daily register counts yesterday's cash and separates staff count from owner review",
+    async () => {
+      const day = (
+        await admin.query(
+          "SELECT to_char((now() AT TIME ZONE 'Asia/Kolkata')::date-1,'YYYY-MM-DD') AS day",
+        )
+      ).rows[0].day;
+      const root = path + "/" + branches[0].id + "/register/";
+      const read = (token: string, date = day) =>
+        http.get(root + date).set("Authorization", token);
+      const write = (token: string, body: object) =>
+        http
+          .post(root + day)
+          .set("Authorization", token)
+          .send(body);
+      await read(student).expect(404);
+      await read(owner, "2026-02-30").expect(400);
+      await read(owner, "9999-12-31").expect(400);
+      assert.equal((await read(staff).expect(200)).body.cashPaise, 9905);
+      const count = { openingPaise: 10000, countedPaise: 19900 };
+      await write(owner, count).expect(403);
+      await write(staff, { ...count, countedPaise: -1 }).expect(400);
+      const submissions = await Promise.all([
+        write(staff, count),
+        write(staff, count),
+      ]);
+      assert.deepEqual(submissions.map((r) => r.status).sort(), [200, 409]);
+      const { close } = (await read(owner).expect(200)).body;
+      assert.equal(close.expectedPaise, 19905);
+      assert.equal(close.variancePaise, -5);
+      await write(staff, { decision: "accepted" }).expect(403);
+      await write(owner, { decision: "investigate" }).expect(200);
+      await write(owner, { decision: "accepted" }).expect(409);
+      assert.equal(
+        (await read(staff).expect(200)).body.close.decision,
+        "investigate",
+      );
+    },
+  );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
   await t.test(
@@ -1214,6 +1266,7 @@ test("isolated directory and persistent preference", async (t) => {
           "departure_correction",
           "staff_event",
           "hall_cash",
+          "cash_close",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

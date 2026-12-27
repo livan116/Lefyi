@@ -111,6 +111,7 @@ void main() {
       expect(api.entries.first, api.entries.last);
       expect(api.entries.first.amount, 9905);
       expect(find.text('₹400'), findsOneWidget);
+      expect(find.text('Save receipt'), findsOneWidget);
     },
   );
 }

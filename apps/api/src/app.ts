@@ -48,7 +48,36 @@ class DirectoryController {
     private store: Workspaces,
     private capacity: Capacity,
     private closures: Closures,
+    private collections: Collections,
   ) {}
+  @Get("branches/:id/register/:day")
+  async register(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Param("day") day: string,
+  ) {
+    return this.collections.register(
+      await this.auth.verify(bearer(header)),
+      id,
+      day,
+    );
+  }
+  @Post("branches/:id/register/:day")
+  @HttpCode(200)
+  async count(
+    @Headers("authorization") header: string,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Param("day") day: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.collections.register(
+      await this.auth.verify(bearer(header)),
+      id,
+      day,
+      { body, request: res.get("X-Request-Id")! },
+    );
+  }
   @Get("branches/:id/closures")
   async days(
     @Headers("authorization") header: string,
@@ -344,6 +373,25 @@ class StudentController {
       start,
       planId,
     );
+  }
+  @Get(":student/memberships/:membership/invoice/receipts/:receipt")
+  async receipt(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) membership: string,
+    @Param("receipt", uuid) receipt: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const text = await this.collections.receipt(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      membership,
+      receipt,
+    );
+    res.type("text/plain").attachment("lefyi-" + receipt + ".txt");
+    return text;
   }
   @Get(":student/memberships/:membership/invoice")
   async invoice(

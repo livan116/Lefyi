@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -21,6 +22,45 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
   HallInvoice? invoice;
   String? error;
   bool busy = true;
+  bool exporting = false;
+  Future<void> exportReceipt(HallReceipt receipt) async {
+    if (exporting) return;
+    setState(() => exporting = true);
+    try {
+      final bytes = await ref
+          .read(apiProvider)
+          .receipt(
+            widget.branch.id,
+            widget.student.id,
+            widget.membership.id,
+            receipt.id,
+          );
+      if (!mounted) return;
+      final saved = await FilePicker.saveFile(
+        fileName: 'lefyi-${receipt.id}.txt',
+        bytes: bytes,
+        mimeType: 'text/plain',
+        dialogTitle: 'Save receipt',
+      );
+      if (mounted && saved != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Receipt saved.')));
+      }
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Unable to save receipt. Check access and try again.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
+  }
+
   CashEntry? retry;
   final amount = TextEditingController();
   final form = GlobalKey<FormState>();
@@ -226,6 +266,11 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                       ),
                       SelectableText('Receipt R-${r.id}'),
                       Text('Balance after payment ${hallPrice(r.remaining)}'),
+                      TextButton.icon(
+                        onPressed: exporting ? null : () => exportReceipt(r),
+                        icon: const Icon(Icons.download_outlined),
+                        label: const Text('Save receipt'),
+                      ),
                       const Divider(),
                     ],
                   ),

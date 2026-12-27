@@ -166,6 +166,13 @@ void main() {
     final after = await api.invoice(id, billingProfile.id, issued.id);
     expect(after.due, 40000);
     expect(after.receipts.single.amount, 9905);
+    final bytes = await api.receipt(
+      id,
+      billingProfile.id,
+      issued.id,
+      after.receipts.single.id,
+    );
+    expect(String.fromCharCodes(bytes), contains('Cash received INR 99.05'));
     final metrics = await api.dashboard(id);
     expect(metrics.outstanding, greaterThanOrEqualTo(40000));
     expect(metrics.cashToday, isNotNull);

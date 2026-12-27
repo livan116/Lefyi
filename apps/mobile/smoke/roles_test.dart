@@ -43,7 +43,7 @@ void main() {
     }
 
     Future<void> tap(String label) async {
-      if (label == 'Staff invitations') {
+      if (label == 'Staff invitations' || label == 'Daily cash close') {
         await visible('Reserved now');
         await tester.scrollUntilVisible(find.text(label), 150);
         await tester.pump(const Duration(milliseconds: 400));
@@ -71,6 +71,10 @@ void main() {
     await central('Staff');
     await visible('Checked in');
     expect(find.text('Hall collections'), findsNothing);
+    await tap('Daily cash close');
+    await visible('Cash received ·');
+    await tester.pageBack();
+    await visible('Access level');
     await tap('Students');
     await visible('TEST-RECEPTION');
     await visible('DEMO-001');

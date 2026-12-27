@@ -89,6 +89,12 @@ As Owner or Staff, select **Students → Memberships → Balance and receipts** 
 
 After a timeout, use **Retry same entry** to reuse the original key. If you leave the screen, refresh and check the receipt history before entering anything else. A concurrent payment changes the balance and invalidates other submissions based on the old amount. The API rejects overpayment and permits partial payments. Cash totals exclude Lefyi subscription revenue.
 
+Select **Save receipt** below a cash entry to download a UTF-8 text copy. Choose a private destination. The copy contains the branch, plan, invoice and receipt numbers, amount, timestamp and balance immediately after that payment. It omits contact details. Saved copies remain on the device after sign-out.
+
+### Close a day
+
+As Staff, choose **Daily cash close** on the branch home screen. Choose a completed IST day, then submit the opening float and counted cash. The sandbox compares the count with opening float plus recorded cash. It supports one immutable count per branch and day. As Owner, open the same date to accept the count or flag it for investigation. The decision is final in this demo. A branch needs a separate staff member to submit the count. Refunds, withdrawals and expenses are not yet supported.
+
 Plans are immutable and scoped to a branch schedule version. Changing the opening hours retires earlier versions from new admissions. Existing memberships retain their plan name, hours and dates. For an adjacent renewal, choose the first date after the previous plan's final session start. A separate admission confirmation is required.
 
 ### Check fixed-seat admissions

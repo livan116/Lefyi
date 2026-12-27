@@ -468,6 +468,38 @@ paths:
                     items: {$ref: '#/components/schemas/Seat'}
                   branchVersion: {type: integer, minimum: 1}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/register/{day}:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {name: day, in: path, required: true, schema: {type: string, format: date}, description: Completed branch-local day}
+    get:
+      operationId: dailyRegister
+      responses:
+        '200': {$ref: '#/components/responses/DailyCash'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: closeOrReviewRegister
+      description: Staff submit one count per branch day. An owner may decide once. Read the register again after an uncertain submission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [openingPaise, countedPaise]
+                  properties:
+                    openingPaise: {type: integer, minimum: 0, maximum: 99999999}
+                    countedPaise: {type: integer, minimum: 0, maximum: 99999999}
+                - type: object
+                  additionalProperties: false
+                  required: [decision]
+                  properties:
+                    decision: {type: string, enum: [accepted, investigate]}
+      responses:
+        '200': {$ref: '#/components/responses/DailyCash'}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/memberships/{membership}/invoice:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -477,6 +509,21 @@ paths:
       operationId: hallInvoice
       responses:
         '200': {$ref: '#/components/responses/HallInvoice'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/receipts/{receipt}:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: receipt, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: downloadCashReceipt
+      responses:
+        '200':
+          description: UTF-8 demo receipt showing the balance at issue
+          content:
+            text/plain:
+              schema: {type: string}
         default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/cash:
     parameters:
@@ -719,6 +766,26 @@ components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
   responses:
+    DailyCash:
+      description: Recorded cash and optional count for one completed branch day
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [day, receiptCount, cashPaise, close]
+            properties:
+              day: {type: string, format: date}
+              receiptCount: {type: integer}
+              cashPaise: {type: integer}
+              close:
+                type: [object, 'null']
+                required: [openingPaise, countedPaise, expectedPaise, variancePaise, decision]
+                properties:
+                  openingPaise: {type: integer}
+                  countedPaise: {type: integer}
+                  expectedPaise: {type: integer}
+                  variancePaise: {type: integer}
+                  decision: {type: [string, 'null'], enum: [accepted, investigate, null]}
     HallInvoice:
       description: Hall invoice and cash receipts in INR paise, newest first
       content:
