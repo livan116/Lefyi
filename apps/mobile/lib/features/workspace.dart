@@ -51,9 +51,12 @@ class BranchSummary {
       reserved = data['reserved'] as int,
       present = data['present'] as int,
       active = data['active'] as int,
+      cashToday = data['finances']?['cashTodayPaise'] as int?,
+      outstanding = data['finances']?['outstandingPaise'] as int?,
       entries = data['entries'] as int;
   final String updated;
   final int seats, reserved, present, entries, active;
+  final int? cashToday, outstanding;
 }
 
 class StaffInvite {
@@ -325,6 +328,31 @@ class WorkspaceApi {
       },
     );
     return Student(r.data!);
+  }
+
+  Future<HallInvoice> invoice(
+    String branch,
+    String student,
+    String membership, {
+    CashEntry? cash,
+  }) async {
+    final url =
+        'me/branches/$branch/students/$student/memberships/$membership/invoice';
+    final options = _options;
+    if (cash != null) options.headers!['Idempotency-Key'] = cash.key;
+    final result = cash == null
+        ? await _dio.get<Map<String, dynamic>>(
+            url,
+            options: options,
+            cancelToken: _cancel,
+          )
+        : await _dio.post<Map<String, dynamic>>(
+            '$url/cash',
+            options: options,
+            cancelToken: _cancel,
+            data: {'amountPaise': cash.amount, 'expectedPaise': cash.expected},
+          );
+    return HallInvoice(result.data!);
   }
 
   Future<List<Membership>> memberships(String branch, String student) async {

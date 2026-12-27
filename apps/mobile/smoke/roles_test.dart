@@ -70,6 +70,7 @@ void main() {
 
     await central('Staff');
     await visible('Checked in');
+    expect(find.text('Hall collections'), findsNothing);
     await tap('Students');
     await visible('TEST-RECEPTION');
     await visible('DEMO-001');
@@ -101,6 +102,8 @@ void main() {
     await tap('Switch branch');
     await tap('Test Annex');
     await visible('Reserved now');
+    await visible('Hall collections');
+    await visible('Outstanding ·');
     await tap('Staff invitations');
     await tap('Invite new hire');
     await visible('Pending');

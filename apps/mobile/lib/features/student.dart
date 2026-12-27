@@ -54,6 +54,34 @@ class ShiftPlan {
       '$opens – $closes${opens.compareTo(closes) > 0 ? ' next day' : ''}';
 }
 
+typedef CashEntry = ({int amount, int expected, String key});
+
+class HallReceipt {
+  HallReceipt(Map<String, dynamic> data)
+    : id = data['id'] as String,
+      amount = data['amountPaise'] as int,
+      remaining = data['balancePaise'] as int,
+      recorded = DateTime.parse(data['recordedAt'] as String);
+  final String id;
+  final int amount, remaining;
+  final DateTime recorded;
+}
+
+class HallInvoice {
+  HallInvoice(Map<String, dynamic> data)
+    : number = data['invoiceNumber'] as String,
+      total = data['totalPaise'] as int,
+      paid = data['paidPaise'] as int,
+      due = data['duePaise'] as int,
+      receipts = (data['receipts'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(HallReceipt.new)
+          .toList();
+  final String number;
+  final int total, paid, due;
+  final List<HallReceipt> receipts;
+}
+
 class Membership {
   Membership(Map<String, dynamic> data)
     : id = data['id'] as String,

@@ -148,6 +148,13 @@ paths:
                   reserved: {type: integer, minimum: 0}
                   present: {type: integer, minimum: 0}
                   entries: {type: integer, minimum: 0}
+                  finances:
+                    type: object
+                    description: Owners only. Cash since branch-local midnight and outstanding fees including future admissions.
+                    required: [cashTodayPaise, outstandingPaise]
+                    properties:
+                      cashTodayPaise: {type: integer, minimum: 0}
+                      outstandingPaise: {type: integer, minimum: 0}
                   active: {type: integer, minimum: 0}
         default: {$ref: '#/components/responses/Error'}
   /demo/{actor}:
@@ -461,6 +468,39 @@ paths:
                     items: {$ref: '#/components/schemas/Seat'}
                   branchVersion: {type: integer, minimum: 1}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/invoice:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: hallInvoice
+      responses:
+        '200': {$ref: '#/components/responses/HallInvoice'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/cash:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/RequestKey'}
+    post:
+      operationId: recordHallCash
+      description: Record cash received at the desk. Retry an uncertain submission with the original body and key. A stale balance or overpayment returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amountPaise, expectedPaise]
+              properties:
+                amountPaise: {type: integer, minimum: 1, maximum: 99999999}
+                expectedPaise: {type: integer, minimum: 1, maximum: 99999999, description: Outstanding amount before collection}
+      responses:
+        '200': {$ref: '#/components/responses/HallInvoice'}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/memberships:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -679,6 +719,30 @@ components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
   responses:
+    HallInvoice:
+      description: Hall invoice and cash receipts in INR paise, newest first
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [invoiceNumber, totalPaise, paidPaise, duePaise, status, receiptId, receipts]
+            properties:
+              invoiceNumber: {type: string}
+              totalPaise: {type: integer}
+              paidPaise: {type: integer}
+              duePaise: {type: integer}
+              status: {type: string, enum: [unpaid, partial, paid]}
+              receiptId: {type: [string, 'null'], format: uuid}
+              receipts:
+                type: array
+                items:
+                  type: object
+                  required: [id, amountPaise, balancePaise, recordedAt]
+                  properties:
+                    id: {type: string, format: uuid}
+                    amountPaise: {type: integer}
+                    balancePaise: {type: integer}
+                    recordedAt: {type: string, format: date-time}
     Closures:
       description: Current and upcoming full-day branch closures
       content:

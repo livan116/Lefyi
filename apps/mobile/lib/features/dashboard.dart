@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'workspace.dart';
+import 'student.dart' show hallPrice;
 
 final dashboardProvider = FutureProvider.autoDispose
     .family<BranchSummary, Branch>(
@@ -136,6 +137,27 @@ class Dashboard extends ConsumerWidget {
           },
         ),
         const SizedBox(height: 8),
+        if (branch.role == 'owner' &&
+            summary.cashToday != null &&
+            summary.outstanding != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Hall collections', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Text('Cash today · ${hallPrice(summary.cashToday!)}'),
+                  Text('Outstanding · ${hallPrice(summary.outstanding!)}'),
+                  Text(
+                    'Includes scheduled memberships',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
         Text(
           'Updated ${summary.updated} · ${branch.zone}',
           style: theme.textTheme.bodySmall?.copyWith(

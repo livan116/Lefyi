@@ -146,6 +146,29 @@ void main() {
     )).firstWhere((m) => m.id == issued.id);
     expect(snapshot.invoiceNumber, issued.invoiceNumber);
     expect(snapshot.pricePaise, 49905);
+    final before = await api.invoice(id, billingProfile.id, issued.id);
+    if (before.due == 49905) {
+      final entry = (amount: 9905, expected: 49905, key: const Uuid().v4());
+      final first = await api.invoice(
+        id,
+        billingProfile.id,
+        issued.id,
+        cash: entry,
+      );
+      final replay = await api.invoice(
+        id,
+        billingProfile.id,
+        issued.id,
+        cash: entry,
+      );
+      expect(first.receipts.single.id, replay.receipts.single.id);
+    }
+    final after = await api.invoice(id, billingProfile.id, issued.id);
+    expect(after.due, 40000);
+    expect(after.receipts.single.amount, 9905);
+    final metrics = await api.dashboard(id);
+    expect(metrics.outstanding, greaterThanOrEqualTo(40000));
+    expect(metrics.cashToday, isNotNull);
     await api.logout();
     await api.login('staff');
     expect((await api.load(null)).branches.any((b) => b.id == id), isFalse);

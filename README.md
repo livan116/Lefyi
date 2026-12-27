@@ -69,7 +69,7 @@ Migration 008 uses a separate demo subject, always grants the staff role and rec
 
 ### Check branch totals
 
-The owner and reception home screen displays a timestamped branch snapshot. Reserved now counts confirmed seats for the current instant over configured physical seats. It excludes temporary holds. Checked in counts visits without a checkout, including missed checkouts. Active students counts distinct students between the first opening and final closing of their membership. Entries today counts check-ins since branch-local midnight, including repeat visits. Refresh totals after work on another device. The app refreshes when you return from Students or Seats. No financial figures are shown.
+The owner and reception home screen displays a timestamped branch snapshot. Reserved now counts confirmed seats for the current instant over configured physical seats. It excludes temporary holds. Checked in counts visits without a checkout, including missed checkouts. Active students counts distinct students between the first opening and final closing of their membership. Entries today counts check-ins since branch-local midnight, including repeat visits. Refresh totals after work on another device. The app refreshes when you return from Students or Seats. Owners also see cash recorded since local midnight and outstanding fees across all branch admissions, including scheduled memberships.
 
 ### Check student profiles
 
@@ -81,7 +81,13 @@ Sign in as Owner and select Central to see the persisted changes. In Lakeside th
 
 In a configured branch, open Students → Memberships on a student as Owner. New shift plan saves a name, a daily window within branch hours, a total fee and a duration of 1–365 consecutive days. Choose plan switches between saved plans and the default pilot week. An overnight shift uses the date on which its session starts. The last session must start within the next 365 days.
 
-The sandbox accepts ₹0 through ₹999999.99 per plan. The total is stored in integer paise. Confirming a positive-fee admission generates a unique demo invoice reference and a single line in membership history. The plan and amount are fixed at admission. The hall fee is separate from Lefyi subscription billing. No tax or discount is applied. This demo creates no payment, receipt or tax document.
+The sandbox accepts ₹0 through ₹999999.99 per plan. The total is stored in integer paise. Confirming a positive-fee admission generates a unique demo invoice reference and a single line in membership history. The plan and amount are fixed at admission. The hall fee is separate from Lefyi subscription billing. No tax or discount is applied.
+
+### Record a sandbox cash payment
+
+As Owner or Staff, select **Students → Memberships → Balance and receipts** on a priced membership. Enter the cash received, select **Record cash** and review the student, amount and remaining balance before confirming. Each confirmed entry creates one permanent demo receipt. A linked student can view the same receipt under **My profile → My membership**. Use synthetic data only. The demo cannot process real money, issue tax documents or reverse a receipt.
+
+After a timeout, use **Retry same entry** to reuse the original key. If you leave the screen, refresh and check the receipt history before entering anything else. A concurrent payment changes the balance and invalidates other submissions based on the old amount. The API rejects overpayment and permits partial payments. Cash totals exclude Lefyi subscription revenue.
 
 Plans are immutable and scoped to a branch schedule version. Changing the opening hours retires earlier versions from new admissions. Existing memberships retain their plan name, hours and dates. For an adjacent renewal, choose the first date after the previous plan's final session start. A separate admission confirmation is required.
 

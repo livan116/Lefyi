@@ -658,7 +658,7 @@ test("isolated directory and persistent preference", async (t) => {
   );
   await t.test(
     "named shift plans enforce opening windows and reserve every day",
-    async () => {
+    async (t) => {
       const root = path + "/" + branches[0].id + "/students";
       const url = root + "/plans";
       const key = randomUUID();
@@ -723,6 +723,89 @@ test("isolated directory and persistent preference", async (t) => {
       assert.equal(record.invoiceNumber, "H-" + record.id);
       assert.equal(record.currency, "INR");
       assert.equal(record.pricePaise, 49905);
+      await t.test(
+        "cash receipts are private, append only and serialized against the current due",
+        async () => {
+          const endpoint =
+            root + "/" + profile.id + "/memberships/" + record.id + "/invoice";
+          const view = (token: string, route = endpoint) =>
+            http.get(route).set("Authorization", token);
+          const cash = (
+            token: string,
+            amountPaise: number,
+            expectedPaise = 49905,
+            key = randomUUID(),
+          ) =>
+            http
+              .post(endpoint + "/cash")
+              .set("Authorization", token)
+              .set("Idempotency-Key", key)
+              .send({ amountPaise, expectedPaise });
+          await view(owner, endpoint.replace(branches[0].id, lake)).expect(404);
+          await view(
+            student,
+            endpoint.replace(profile.id, randomUUID()),
+          ).expect(404);
+          assert.equal((await view(student).expect(200)).body.status, "unpaid");
+          await cash(student, 500).expect(403);
+          await cash(staff, 1.5).expect(400);
+          await cash(staff, 0).expect(400);
+          await cash(owner, 50000).expect(409);
+          const key = randomUUID();
+          const pair = await Promise.all([
+            cash(staff, 9905, 49905, key).expect(200),
+            cash(staff, 9905, 49905, key).expect(200),
+          ]);
+          assert.deepEqual(pair[0].body, pair[1].body);
+          assert.equal(pair[0].body.status, "partial");
+          assert.equal(pair[0].body.duePaise, 40000);
+          const totals = async () =>
+            (
+              await http
+                .get(path + "/" + branches[0].id + "/dashboard")
+                .set("Authorization", owner)
+                .expect(200)
+            ).body.finances;
+          assert.deepEqual(await totals(), {
+            cashTodayPaise: 9905,
+            outstandingPaise: 40000,
+          });
+          await cash(staff, 9000, 49905, key).expect(409);
+          const race = await Promise.all([
+            cash(staff, 20000, 40000),
+            cash(owner, 20000, 40000),
+          ]);
+          assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+          await cash(owner, 20000, 20000).expect(200);
+          await cash(staff, 1, 1).expect(409);
+          const paid = (await view(student).expect(200)).body;
+          assert.equal(paid.status, "paid");
+          assert.equal(paid.duePaise, 0);
+          assert.equal(paid.paidPaise, 49905);
+          assert.deepEqual(await totals(), {
+            cashTodayPaise: 49905,
+            outstandingPaise: 0,
+          });
+          await admin.query(
+            "UPDATE hall_cash SET recorded_at=date_trunc('day',now(),'Asia/Kolkata')-interval '1 second' WHERE id=$1",
+            [pair[0].body.receiptId],
+          );
+          assert.deepEqual(await totals(), {
+            cashTodayPaise: 40000,
+            outstandingPaise: 0,
+          });
+          assert.equal(paid.receipts.length, 3);
+          assert.equal(paid.receipts[2].id, pair[0].body.receiptId);
+          assert.equal(
+            (await cash(staff, 9905, 49905, key).expect(200)).body.receiptId,
+            pair[0].body.receiptId,
+          );
+          await assert.rejects(
+            store.db.$executeRaw`DELETE FROM hall_cash WHERE false`,
+            /42501|permission denied/i,
+          );
+        },
+      );
       assert.equal(record.taxPaise + record.discountPaise, 0);
       assert.equal(record.endExclusive, date(103));
       const slots = await admin.query(
@@ -1130,6 +1213,7 @@ test("isolated directory and persistent preference", async (t) => {
           "attendance_session",
           "departure_correction",
           "staff_event",
+          "hall_cash",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

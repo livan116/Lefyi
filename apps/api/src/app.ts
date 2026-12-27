@@ -27,6 +27,7 @@ import { Workspaces } from "./workspaces";
 import { Capacity } from "./capacity";
 import { Students } from "./students";
 import { Memberships } from "./memberships";
+import { Collections } from "./collections";
 import { Attendance } from "./attendance";
 import { parseHours } from "./hours";
 import { registerHall, setupBranch } from "./branch-setup";
@@ -160,6 +161,7 @@ class StudentController {
     @Inject("identity") private auth: Identity,
     private students: Students,
     private memberships: Memberships,
+    private collections: Collections,
     private attendance: Attendance,
   ) {}
   @Post(":student/attendance/:visit/correction")
@@ -341,6 +343,41 @@ class StudentController {
       branch,
       start,
       planId,
+    );
+  }
+  @Get(":student/memberships/:membership/invoice")
+  async invoice(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) membership: string,
+  ) {
+    return this.collections.invoice(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      membership,
+    );
+  }
+  @Post(":student/memberships/:membership/invoice/cash")
+  @HttpCode(200)
+  async cash(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) membership: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.collections.invoice(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      membership,
+      { key: nonce, trace: res.get("X-Request-Id")!, body },
     );
   }
   @Get(":student/memberships")
@@ -574,6 +611,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
       { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: Students, useValue: new Students(store.db) },
       { provide: Memberships, useValue: new Memberships(store.db) },
+      { provide: Collections, useValue: new Collections(store.db) },
       { provide: Attendance, useValue: new Attendance(store.db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
     ],

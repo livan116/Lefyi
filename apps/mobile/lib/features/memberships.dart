@@ -8,6 +8,7 @@ import 'student.dart';
 import 'workspace.dart';
 import 'plan_dialog.dart';
 import 'floating.dart';
+import 'invoice.dart';
 
 class MembershipsPage extends ConsumerStatefulWidget {
   const MembershipsPage(this.branch, this.student, {super.key});
@@ -359,8 +360,17 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                             Text('${m.planName} · ${hallPrice(m.pricePaise)}'),
                             if (m.invoiceNumber != null) ...[
                               SelectableText('Demo invoice ${m.invoiceNumber}'),
-                              const Text(
-                                'No tax or discount applied. Payment collection is unavailable.',
+                              FilledButton.tonal(
+                                onPressed: busy
+                                    ? null
+                                    : () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              InvoicePage(branch, student, m),
+                                        ),
+                                      ),
+                                child: const Text('Balance and receipts'),
                               ),
                             ],
                             if (m.floating)

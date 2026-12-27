@@ -80,10 +80,22 @@ export class Workspaces {
           reserved: number;
           present: number;
           entries: number;
+          finances: { cashTodayPaise: number; outstandingPaise: number } | null;
           active: number;
         }[]
       >`
         SELECT to_char(statement_timestamp() AT TIME ZONE b.zone,'YYYY-MM-DD HH24:MI') AS updated,
+         CASE WHEN a.role='owner' THEN (
+          SELECT jsonb_build_object(
+            'cashTodayPaise',coalesce(sum(p.today),0),
+            'outstandingPaise',coalesce(sum(m.price_paise-coalesce(p.paid,0)),0))
+          FROM fixed_membership m LEFT JOIN LATERAL (
+            SELECT sum(c.amount) AS paid,
+             sum(c.amount) FILTER(WHERE c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS today
+            FROM hall_cash c WHERE c.membership_id=m.id
+          ) p ON true
+          WHERE m.branch_id=b.id AND m.organization_id=b.organization_id AND m.price_paise>0
+         ) END AS finances,
          (SELECT count(*)::int FROM seat WHERE organization_id=b.organization_id AND branch_id=b.id) AS seats,
          (SELECT count(*)::int FROM reservation WHERE organization_id=b.organization_id AND branch_id=b.id
           AND status='reserved' AND starts<=statement_timestamp() AND ends>statement_timestamp()) AS reserved,
@@ -96,7 +108,8 @@ export class Workspaces {
         FROM branch b JOIN branch_access a ON a.organization_id=b.organization_id AND a.branch_id=b.id
         WHERE b.id=${id}::uuid AND a.principal=${principal} AND a.revoked_at IS NULL AND a.role IN ('owner','manager','staff')`;
       if (!result) throw new NotFoundException();
-      return result;
+      const { finances, ...metrics } = result;
+      return finances ? { ...metrics, finances } : metrics;
     });
   }
   async directory(principal: string, select?: string) {
