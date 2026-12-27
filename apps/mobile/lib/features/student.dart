@@ -35,15 +35,21 @@ class Visit {
 
 typedef AttendanceRecord = ({List<Visit> visits, String? eligibleSeat});
 
+String hallPrice(int paise) {
+  final fraction = paise % 100;
+  return '₹${paise ~/ 100}${fraction == 0 ? '' : '.${fraction.toString().padLeft(2, '0')}'}';
+}
+
 class ShiftPlan {
   ShiftPlan(Map<String, dynamic> data)
     : id = data['id'] as String,
       name = data['name'] as String,
       days = data['days'] as int,
+      pricePaise = data['pricePaise'] as int,
       opens = data['opens'] as String,
       closes = data['closes'] as String;
   final String id, name, opens, closes;
-  final int days;
+  final int days, pricePaise;
   String get schedule =>
       '$opens – $closes${opens.compareTo(closes) > 0 ? ' next day' : ''}';
 }
@@ -59,10 +65,12 @@ class Membership {
       status = data['status'] as String,
       zone = data['zone'] as String,
       planName = data['planName'] as String? ?? 'Pilot week',
+      invoiceNumber = data['invoiceNumber'] as String?,
       floating = data.containsKey('seatId') && data['seatId'] == null,
       pricePaise = data['pricePaise'] as int;
   final bool floating;
   final String planName;
+  final String? invoiceNumber;
   int get days =>
       DateTime.parse('${endExclusive}T00:00Z')
           .difference(DateTime.parse('${start}T00:00Z'))

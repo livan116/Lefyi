@@ -5,6 +5,14 @@ import 'package:uuid/uuid.dart';
 
 import 'workspace.dart';
 
+int? parseHallPrice(String input) {
+  final value = input.trim();
+  if (!RegExp(r'^\d{1,6}(?:\.\d{1,2})?$').hasMatch(value)) return null;
+  final parts = value.split('.');
+  return int.parse(parts.first) * 100 +
+      (parts.length == 1 ? 0 : int.parse(parts.last.padRight(2, '0')));
+}
+
 class PlanDialog extends ConsumerStatefulWidget {
   const PlanDialog(this.branch, {super.key});
   final Branch branch;
@@ -19,6 +27,7 @@ class _PlanState extends ConsumerState<PlanDialog> {
     'days': '7',
     'opens': widget.branch.opens!,
     'closes': widget.branch.closes!,
+    'price': '0',
   };
   String key = const Uuid().v4();
   bool saving = false;
@@ -31,7 +40,10 @@ class _PlanState extends ConsumerState<PlanDialog> {
     });
     try {
       final plan = await ref.read(apiProvider).createPlan(widget.branch, {
-        ...values,
+        'name': values['name']!,
+        'opens': values['opens']!,
+        'closes': values['closes']!,
+        'pricePaise': parseHallPrice(values['price']!)!,
         'days': int.parse(values['days']!),
       }, key);
       if (mounted) Navigator.pop(context, plan);
@@ -57,6 +69,7 @@ class _PlanState extends ConsumerState<PlanDialog> {
     keyboardType: switch (id) {
       'name' => TextInputType.text,
       'days' => TextInputType.number,
+      'price' => const TextInputType.numberWithOptions(decimal: true),
       _ => TextInputType.datetime,
     },
     onChanged: (v) {
@@ -65,6 +78,11 @@ class _PlanState extends ConsumerState<PlanDialog> {
     },
     validator: (v) {
       final text = v?.trim() ?? '';
+      if (id == 'price') {
+        return parseHallPrice(text) == null
+            ? 'Enter ₹0 to ₹999999.99 with up to two decimal places.'
+            : null;
+      }
       if (id == 'name') {
         return text.isEmpty || text.length > 60
             ? 'Enter a name up to 60 characters.'
@@ -96,11 +114,14 @@ class _PlanState extends ConsumerState<PlanDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${widget.branch.name} · ${widget.branch.schedule} IST'),
-            const Text('Daily · ₹0'),
             field('name', 'Plan name'),
             field('days', 'Days'),
             field('opens', 'Starts'),
             field('closes', 'Ends'),
+            field('price', 'Total plan fee (₹)'),
+            const Text(
+              'A fee creates a demo invoice on admission. No money is collected.',
+            ),
             if (error != null)
               Semantics(
                 liveRegion: true,

@@ -425,6 +425,7 @@ paths:
               additionalProperties: false
               required: [name, opens, closes, days, version]
               properties:
+                pricePaise: {type: integer, minimum: 0, maximum: 99999999, default: 0}
                 name: {type: string, minLength: 1, maxLength: 60}
                 opens: {type: string}
                 closes: {type: string}
@@ -614,8 +615,9 @@ components:
   schemas:
     ShiftPlan:
       type: object
-      required: [id, name, opens, closes, days]
+      required: [id, name, opens, closes, days, pricePaise]
       properties:
+        pricePaise: {type: integer, minimum: 0, maximum: 99999999}
         id: {type: string, format: uuid}
         name: {type: string}
         opens: {type: string}
@@ -631,7 +633,11 @@ components:
         seat: {type: string}
         planVersion: {type: string}
         planName: {type: string}
-        pricePaise: {type: integer, const: 0}
+        pricePaise: {type: integer, minimum: 0, maximum: 99999999}
+        currency: {type: string, const: INR}
+        invoiceNumber: {type: [string, 'null'], description: Sandbox invoice reference for positive fees only}
+        taxPaise: {type: integer, const: 0}
+        discountPaise: {type: integer, const: 0}
         start: {type: string, format: date}
         endExclusive: {type: string, format: date, description: First date with no new session}
         opens: {type: string}

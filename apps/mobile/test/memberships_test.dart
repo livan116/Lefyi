@@ -121,7 +121,13 @@ void main() {
     expect(api.catalog, isEmpty);
     await tester.enterText(fields.at(1), '3');
     await tester.enterText(fields.at(2), '21:30');
+    await tester.enterText(fields.at(4), '499.005');
     await tap('Save plan');
+    expect(api.catalog, isEmpty);
+    await tester.enterText(fields.at(4), '499.05');
+    await tap('Save plan');
+    expect(api.catalog.single.pricePaise, 49905);
+    expect(find.textContaining('₹499.05'), findsOneWidget);
     expect(api.catalog.single.days, 3);
     expect(find.textContaining('3 daily sessions'), findsOneWidget);
     expect(find.textContaining('Evening · 21:30'), findsOneWidget);

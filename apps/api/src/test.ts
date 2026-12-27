@@ -665,6 +665,7 @@ test("isolated directory and persistent preference", async (t) => {
       const version = (await get(owner)).body.branches[0].version;
       const plan = {
         name: "Night",
+        pricePaise: 49905,
         days: 3,
         opens: "23:30",
         closes: "02:00",
@@ -680,9 +681,12 @@ test("isolated directory and persistent preference", async (t) => {
       await create(student).expect(403);
       await create(owner, { ...plan, closes: "07:00" }).expect(422);
       await create(owner, { ...plan, days: 366 }).expect(400);
+      for (const pricePaise of [-1, 0.5, 100000000])
+        await create(owner, { ...plan, pricePaise }).expect(400);
       const saved = (await create(owner).expect(201)).body;
       assert.deepEqual((await create(owner).expect(201)).body, saved);
       await create(owner, { ...plan, days: 5 }).expect(409);
+      await create(owner, { ...plan, pricePaise: 0 }).expect(409);
       assert.deepEqual(
         (await http.get(url).set("Authorization", staff).expect(200)).body,
         [saved],
@@ -716,6 +720,10 @@ test("isolated directory and persistent preference", async (t) => {
           });
       const record = (await book(start).expect(201)).body;
       assert.equal(record.planName, "Night");
+      assert.equal(record.invoiceNumber, "H-" + record.id);
+      assert.equal(record.currency, "INR");
+      assert.equal(record.pricePaise, 49905);
+      assert.equal(record.taxPaise + record.discountPaise, 0);
       assert.equal(record.endExclusive, date(103));
       const slots = await admin.query(
         "SELECT starts,ends FROM reservation WHERE membership_id=$1 ORDER BY starts",

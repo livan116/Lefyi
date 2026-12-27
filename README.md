@@ -79,7 +79,9 @@ Sign in as Owner and select Central to see the persisted changes. In Lakeside th
 
 ### Set up daily shift plans
 
-In a configured branch, open Students → Memberships on a student as Owner. New shift plan saves a name, a daily window within branch hours and a duration of 1–365 consecutive days. Choose plan switches between saved plans and the default pilot week. An overnight shift uses the date on which its session starts. The last session must start within the next 365 days. All current pilot plans are complimentary.
+In a configured branch, open Students → Memberships on a student as Owner. New shift plan saves a name, a daily window within branch hours, a total fee and a duration of 1–365 consecutive days. Choose plan switches between saved plans and the default pilot week. An overnight shift uses the date on which its session starts. The last session must start within the next 365 days.
+
+The sandbox accepts ₹0 through ₹999999.99 per plan. The total is stored in integer paise. Confirming a positive-fee admission generates a unique demo invoice reference and a single line in membership history. The plan and amount are fixed at admission. The hall fee is separate from Lefyi subscription billing. No tax or discount is applied. This demo creates no payment, receipt or tax document.
 
 Plans are immutable and scoped to a branch schedule version. Changing the opening hours retires earlier versions from new admissions. Existing memberships retain their plan name, hours and dates. For an adjacent renewal, choose the first date after the previous plan's final session start. A separate admission confirmation is required.
 

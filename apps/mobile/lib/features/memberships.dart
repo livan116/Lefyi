@@ -31,6 +31,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
   String get opens => plan?.opens ?? branch.opens!;
   String get closes => plan?.closes ?? branch.closes!;
   int get days => plan?.days ?? 7;
+  String get fee => hallPrice(plan?.pricePaise ?? 0);
   String get name => plan?.name ?? 'Pilot week';
   String get schedule => plan?.schedule ?? branch.schedule;
   List<WeeklySeat>? seats;
@@ -193,7 +194,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         scrollable: true,
         title: const Text('Confirm admission?'),
         content: Text(
-          '${student.name} · ${student.code}\n${branch.name} · $allocation\n\n${period(day!, opens, closes, days)}\nDaily hours · $schedule\n\n$name · $days daily sessions · ₹0. No payment will be collected.',
+          '${student.name} · ${student.code}\n${branch.name} · $allocation\n\n${period(day!, opens, closes, days)}\nDaily hours · $schedule\n\n$name · $days daily sessions · $fee. No payment will be collected.',
         ),
         actions: [
           TextButton(
@@ -271,7 +272,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                     else ...[
                       const SizedBox(height: 12),
                       Text(
-                        '$days daily sessions · ₹0',
+                        '$days daily sessions · $fee',
                         style: theme.textTheme.titleMedium,
                       ),
                       Text('$name · $schedule IST'),
@@ -355,7 +356,13 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                             Text(
                               'Daily · ${m.opens} – ${m.closes} · ${m.zone}',
                             ),
-                            if (m.pricePaise == 0) Text('${m.planName} · ₹0'),
+                            Text('${m.planName} · ${hallPrice(m.pricePaise)}'),
+                            if (m.invoiceNumber != null) ...[
+                              SelectableText('Demo invoice ${m.invoiceNumber}'),
+                              const Text(
+                                'No tax or discount applied. Payment collection is unavailable.',
+                              ),
+                            ],
                             if (m.floating)
                               FilledButton.tonal(
                                 onPressed: busy

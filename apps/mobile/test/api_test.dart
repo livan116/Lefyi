@@ -105,6 +105,47 @@ void main() {
         )).booked;
     expect(booked, isNotNull);
     expect((await api.sessionSeats(id, membership.id, day)).booked, booked);
+    final priced = await api.createPlan(branch, {
+      'name': 'Annex invoice test',
+      'opens': '19:30',
+      'closes': '00:30',
+      'days': 1,
+      'pricePaise': 49905,
+    }, '2f7cd94a-25a3-408f-b1b4-ef9860f75f02');
+    expect(priced.pricePaise, 49905);
+    final billingProfile =
+        (await api.students(
+          id,
+          query: 'TEST-INVOICE',
+          archived: false,
+        )).items.firstOrNull ??
+        await api.createStudent(
+          id,
+          'TEST-INVOICE',
+          'Test Billing',
+          null,
+          const Uuid().v4(),
+        );
+    final issued =
+        (await api.memberships(
+          id,
+          billingProfile.id,
+        )).where((m) => m.start == day).firstOrNull ??
+        await api.admit(
+          branch,
+          billingProfile.id,
+          null,
+          day,
+          const Uuid().v4(),
+          planId: priced.id,
+        );
+    expect(issued.invoiceNumber, 'H-${issued.id}');
+    final snapshot = (await api.memberships(
+      id,
+      billingProfile.id,
+    )).firstWhere((m) => m.id == issued.id);
+    expect(snapshot.invoiceNumber, issued.invoiceNumber);
+    expect(snapshot.pricePaise, 49905);
     await api.logout();
     await api.login('staff');
     expect((await api.load(null)).branches.any((b) => b.id == id), isFalse);

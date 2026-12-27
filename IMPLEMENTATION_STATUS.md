@@ -60,3 +60,9 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] Staff and managers can report a missed checkout after closing a late visit, with a reason and independent owner review. A test initially read a different visit after backdating the fixture. It now selects by visit ID. Clean Flutter analysis, 25 tests, live role smoke and rebuilt debug APK passed.
 - [x] The first M2 recovery drill restored synthetic data into an empty database in the temporary test cluster. Eight table comparisons, role visibility and audit permissions passed as part of 21 backend tests. Managed backups, separate-cluster recovery and recovery objectives remain unverified.
 - [ ] Verified identity and invitation delivery, additional plan types, full dashboard workflows, physical camera verification and device and performance gates remain outstanding. Demo tests do not certify production readiness.
+
+### M2 hall collections in progress
+
+- [x] Migration 017 adds plan pricing and an immutable single-line invoice snapshot for positive-fee admissions. The complimentary pilot week remains available. Flutter accepts decimal rupees and sends integer paise. The admission API uses the saved plan price. Database constraints enforce the price and plan relationship. The sandbox invoice reference uses the admission UUID.
+- [x] 21 backend tests, 25 Flutter tests, analysis, the separate live role smoke and the Android debug build passed. Extended the live HTTP test and reran all four HTTP cases to verify a ₹499.05 invoice survives retrieval from membership history.
+- [ ] Outstanding balances, cash collection, manual transfer review, receipts, reversals, daily close, online sandbox verification, reconciliation and reporting remain open. Fiscal numbering and tax treatment require review before commercial use.

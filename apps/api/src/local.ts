@@ -231,6 +231,15 @@ export async function local() {
         readFileSync("migrations/016_staff_corrections.sql", "utf8"),
       );
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='fixed_membership' AND column_name='invoice_number'",
+        )
+      ).rowCount
+    ) {
+      await admin.query(readFileSync("migrations/017_hall_prices.sql", "utf8"));
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

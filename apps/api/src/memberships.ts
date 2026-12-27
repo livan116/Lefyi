@@ -10,13 +10,14 @@ import { parseHours } from "./hours";
 import { checkClosures } from "./closures";
 
 type Plan = {
+  pricePaise: number;
   id: string;
   name: string;
   days: number;
   opens: string;
   closes: string;
 };
-const planFields = Prisma.sql`id,name,days,to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes`;
+const planFields = Prisma.sql`id,name,days,price_paise AS "pricePaise",to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes`;
 function planKey(value: unknown) {
   if (value === undefined) return null;
   if (
@@ -45,6 +46,7 @@ type Access = {
   closes: string;
 };
 type Membership = {
+  invoiceNumber: string | null;
   id: string;
   studentId: string;
   seatId: string | null;
@@ -61,6 +63,7 @@ type Membership = {
 const columns = Prisma.sql`id,student_id AS "studentId",seat_id AS "seatId",seat_label AS seat,plan_name AS "planName",plan_version AS "planVersion",price_paise AS "pricePaise",
  to_char(first_day,'YYYY-MM-DD') AS start,to_char(end_exclusive,'YYYY-MM-DD') AS "endExclusive",
  to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes,zone,
+ invoice_number AS "invoiceNumber",currency,discount_paise AS "discountPaise",tax_paise AS "taxPaise",
  CASE WHEN now() < ((first_day+opens) AT TIME ZONE zone) THEN 'scheduled'
  WHEN now() >= ((end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone) THEN 'expired'
  ELSE 'active' END AS status`;
@@ -139,15 +142,28 @@ export class Memberships {
     if (
       !body ||
       typeof body !== "object" ||
-      Object.keys(body).sort().join(",") !== "closes,days,name,opens,version"
+      ![
+        "closes,days,name,opens,version",
+        "closes,days,name,opens,pricePaise,version",
+      ].includes(Object.keys(body).sort().join(","))
     )
       throw new BadRequestException();
-    const { name, days, opens, closes, version } = body as Plan & {
+    const {
+      name,
+      days,
+      opens,
+      closes,
+      version,
+      pricePaise = 0,
+    } = body as Plan & {
       version: number;
     };
     parseHours({ opens, closes, version });
     if (
       typeof name !== "string" ||
+      !Number.isSafeInteger(pricePaise) ||
+      pricePaise < 0 ||
+      pricePaise > 99999999 ||
       !name.trim() ||
       name.length > 60 ||
       /[\p{Cc}\p{Cs}]/u.test(name) ||
@@ -164,8 +180,8 @@ export class Memberships {
         throw new UnprocessableEntityException();
       const [saved] = await tx.$queryRaw<
         Plan[]
-      >`INSERT INTO shift_plan(organization_id,branch_id,name,days,opens,closes,branch_version,actor,request_key,request_id)
-      VALUES(${s.org}::uuid,${branch}::uuid,${label},${days}::integer,${opens}::time,${closes}::time,${version},${actor},${key}::uuid,${request}::uuid)
+      >`INSERT INTO shift_plan(organization_id,branch_id,name,days,opens,closes,branch_version,actor,request_key,request_id,price_paise)
+      VALUES(${s.org}::uuid,${branch}::uuid,${label},${days}::integer,${opens}::time,${closes}::time,${version},${actor},${key}::uuid,${request}::uuid,${pricePaise}::int)
       ON CONFLICT DO NOTHING RETURNING ${planFields}`;
       if (saved) return saved;
       const [prior] = await tx.$queryRaw<
@@ -175,6 +191,7 @@ export class Memberships {
         !prior ||
         prior.name !== label ||
         prior.days !== days ||
+        prior.pricePaise !== pricePaise ||
         prior.opens !== opens ||
         prior.closes !== closes
       )
@@ -192,6 +209,7 @@ export class Memberships {
       return {
         id: "pilot-week-v1",
         name: "Pilot week",
+        pricePaise: 0,
         days: 7,
         opens: s.opens,
         closes: s.closes,
@@ -330,7 +348,7 @@ export class Memberships {
       const [saved] = await tx.$queryRaw<
         Membership[]
       >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id,plan_id,plan_name)
- SELECT organization_id,id,${student}::uuid,${seatId}::uuid,${seat.label},${plan.id},0,${start}::date,${start}::date+${plan.days}::int,${plan.opens}::time,${plan.closes}::time,zone,${actor},${key}::uuid,${requestId}::uuid,${planId}::uuid,${plan.name}
+ SELECT organization_id,id,${student}::uuid,${seatId}::uuid,${seat.label},${plan.id},${plan.pricePaise}::int,${start}::date,${start}::date+${plan.days}::int,${plan.opens}::time,${plan.closes}::time,zone,${actor},${key}::uuid,${requestId}::uuid,${planId}::uuid,${plan.name}
  FROM branch WHERE id=${branch}::uuid AND organization_id=${org}::uuid
  ON CONFLICT DO NOTHING RETURNING ${columns}`;
       if (!saved) throw new ConflictException();
