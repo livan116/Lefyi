@@ -42,6 +42,12 @@ Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. C
 
 The local runner applies 002_hours.sql and 003_capacity.sql to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Future active holds, blocks or reservations prevent hours changes.
 
+### Check student profiles
+
+Use only fictional data. In Central, choose Staff → Students → Add student. Enter a branch-specific code and a name. The optional Indian mobile number is unverified and does not link a login. Reopen the row to edit or archive it. Select Archived to restore a profile. The search field accepts names or codes and returns 25 students at a time. Submit with the search icon or keyboard.
+
+Sign in as Owner and select Central to see the persisted changes. In Lakeside the records are separate. Student → Central → My profile shows only DEMO-001. The same account at Lotus sees an unlinked state. The local HTTP test also creates TEST-RECEPTION in Central. Profile creation does not grant a seat, collect fees or activate membership.
+
 ### Check seats
 
 Set hours on Central as Owner. Open **Seats**, add A-01 and A-02, then choose a future date and interval. Staff can check availability and place temporary holds in Central. Student access to this staff inventory is denied. The API accepts intervals within one daily opening window up to 366 days ahead. The local slice only supports Asia/Kolkata. The date picker uses the start date. An earlier end time means the following day. Availability shows at most 100 seats by label. Refresh to check again.

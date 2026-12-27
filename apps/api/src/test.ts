@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { local } from "./local";
+import { Students } from "./students";
 import { DemoIdentity, ManagedIdentity } from "./identity";
 
 test("demo fails closed and managed tokens require a signature", async () => {
@@ -47,6 +48,128 @@ test("isolated directory and persistent preference", async (t) => {
     (b: { organization: string }) => b.organization === "Lotus Reading Room",
   );
   await choose(owner, other.id).expect(404);
+  await t.test(
+    "directory pagination keeps stable code order and filters archived records",
+    async () => {
+      const students = new Students(store.db);
+      for (let i = 25; i >= 0; i--) {
+        await students.create("demo:owner", lake, randomUUID(), randomUUID(), {
+          code: "B-" + String(i).padStart(2, "0"),
+          name: "Paging Example",
+        });
+      }
+      const first = await students.search("demo:owner", lake, randomUUID(), {
+        query: "Paging",
+      });
+      assert.equal(first.items.length, 25);
+      assert.equal(first.next, "B-24");
+      const second = await students.search("demo:owner", lake, randomUUID(), {
+        after: first.next,
+      });
+      assert.deepEqual(
+        second.items.map((item) => item.code),
+        ["B-25"],
+      );
+      assert.equal(second.next, null);
+      await assert.rejects(
+        students.search("demo:staff", lake, randomUUID(), {}),
+        /Not Found/,
+      );
+    },
+  );
+  await t.test(
+    "student directory enforces branch, self access, replay, version and audit",
+    async () => {
+      const base = (branch: string) => path + "/" + branch + "/students";
+      const central = base(branches[0].id);
+      const search = (token: string, body: object = {}, route = central) =>
+        http
+          .post(route + "/search")
+          .set("Authorization", token)
+          .send(body);
+      const mine = (branch: string) =>
+        http.get(base(branch) + "/mine").set("Authorization", student);
+      const input = { name: "Test Learner", code: "s-001", phone: null };
+      const key = randomUUID();
+      const create = (token: string, data: object = input, k: string = key) =>
+        http
+          .post(central)
+          .set("Authorization", token)
+          .set("Idempotency-Key", k)
+          .send(data);
+      await search(staff, {}, base(lake)).expect(404);
+      await search(owner, {}, base(other.id)).expect(404);
+      await search(student).expect(403);
+      await create(student).expect(403);
+      await create(staff, { ...input, linkedPrincipal: "demo:student" }).expect(
+        400,
+      );
+      await create(staff, { ...input, phone: "invalid" }).expect(400);
+      const [a, b] = await Promise.all([
+        create(staff).expect(201),
+        create(staff).expect(201),
+      ]);
+      assert.deepEqual(a.body, b.body);
+      assert.equal(a.body.code, "S-001");
+      await create(staff, { ...input, name: "Changed" }).expect(409);
+      await create(owner, input, randomUUID()).expect(409);
+      assert.deepEqual(
+        (await search(owner, { query: "learner" }).expect(200)).body.items,
+        [a.body],
+      );
+      assert.equal((await search(owner, { query: "%" })).body.items.length, 0);
+      assert.equal(
+        (await mine(branches[0].id).expect(200)).body.profile.code,
+        "DEMO-001",
+      );
+      assert.equal((await mine(other.id).expect(200)).body.profile, null);
+      await store.db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT set_config('app.principal','demo:student',true)`;
+        assert.deepEqual(await tx.$queryRaw`SELECT code FROM student_profile`, [
+          { code: "DEMO-001" },
+        ]);
+      });
+      const update = (token: string, data: object, route = central) =>
+        http
+          .put(route + "/" + a.body.id)
+          .set("Authorization", token)
+          .send(data);
+      const change = {
+        name: "Edited Learner",
+        phone: null,
+        version: 1,
+        archived: false,
+      };
+      await update(student, change).expect(403);
+      await update(owner, change, base(lake)).expect(404);
+      await update(staff, change).expect(200);
+      await update(owner, change).expect(409);
+      await update(owner, { ...change, archived: true, version: 2 }).expect(
+        200,
+      );
+      assert.equal(
+        (await search(staff, { query: "S-001" })).body.items.length,
+        0,
+      );
+      assert.equal(
+        (await search(staff, { archived: true })).body.items[0].version,
+        3,
+      );
+      await update(staff, { ...change, version: 3 }).expect(200);
+      const audit = await admin.query(
+        "SELECT action FROM student_audit WHERE student_id=$1 ORDER BY version",
+        [a.body.id],
+      );
+      assert.deepEqual(
+        audit.rows.map((r) => r.action),
+        ["created", "updated", "archived", "restored"],
+      );
+      await assert.rejects(
+        store.db.$executeRaw`DELETE FROM student_audit`,
+        /permission denied|42501/i,
+      );
+    },
+  );
   await t.test(
     "only owners may set hours, with atomic audit and lost-update protection",
     async () => {

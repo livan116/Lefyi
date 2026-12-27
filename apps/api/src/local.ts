@@ -99,6 +99,18 @@ export async function local() {
     ) {
       await admin.query(readFileSync("migrations/003_capacity.sql", "utf8"));
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.student_profile') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query("BEGIN");
+      await admin.query(readFileSync("migrations/004_students.sql", "utf8"));
+      await admin.query(readFileSync("demo-student.sql", "utf8"));
+      await admin.query("COMMIT");
+    }
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(

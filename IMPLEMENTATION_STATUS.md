@@ -33,3 +33,8 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] Rebuilt the Android debug APK. Verified [owner hours](docs/screenshots/owner.png) and [temporary seat hold](docs/screenshots/hold.png) on API 36.1. Corrected a 5½-hour expiry display offset. The regression compares UTC timestamps with the database. Confirmed the new hold at 21:35 showed 21:45 IST.
 - [x] The first extended smoke run completed. On the expiry-fix rerun, Android's Pixel Launcher dialog intercepted the staff tap. The script failed at staff detail. Repeated the tap directly, verified [Central staff access](docs/screenshots/staff.png) and inspected the signed-out screen. Reliable unattended cold launch remains unverified.
 - [ ] Branch creation, invitations, holidays, named shifts, capacity lifecycle beyond holds, admissions, memberships, attendance and dashboard remain open.
+
+## M1 evidence · 27 December 2026
+
+- [x] Student profiles on NestJS, PostgreSQL and Flutter. Creation, editing, search, pagination, archive and restore, linked self view, role and branch checks, audit, replay and stale-write handling. See [ADR 3](docs/0003-student-directory.md).
+- [x] Nine backend tests and fourteen Flutter tests passed, analysis clean, Android debug APK rebuilt. The first concurrent run returned a 503. The separate HTTP tests and the full sequential rerun passed. Root cause remains unconfirmed. Device testing of these additional screens remains open.

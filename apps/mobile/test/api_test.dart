@@ -4,6 +4,36 @@ import 'package:lefyi/features/seats.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
+  test('reception registers a sample student and the owner sees it after signing in', () async {
+    final api = WorkspaceApi(endpoint);
+    addTearDown(api.dispose);
+    await api.login('staff');
+    final branch = (await api.load(null)).branches.single.id;
+    const code = 'TEST-RECEPTION';
+    final page = await api.students(branch, query: code, archived: false);
+    final profile = page.items.isEmpty
+        ? await api.createStudent(
+            branch,
+            code,
+            'Sample Learner',
+            null,
+            const Uuid().v4(),
+          )
+        : page.items.single;
+    expect(profile.name, 'Sample Learner');
+    await api.logout();
+    await api.login('owner');
+    final found = (await api.students(
+      branch,
+      query: code,
+      archived: false,
+    )).items.single;
+    expect(found.id, profile.id);
+    await api.logout();
+    await api.login('student');
+    expect((await api.myProfile(branch))!.code, 'DEMO-001');
+    await api.logout();
+  }, skip: endpoint.isEmpty ? 'Requires the local demo API' : false);
   test(
     'Dart client persists a real branch through a fresh session',
     () async {

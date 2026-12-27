@@ -134,8 +134,118 @@ paths:
         '409': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    post:
+      operationId: createStudent
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, code]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+                code: {type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9-]{0,19}$'}
+                phone: {$ref: '#/components/schemas/Mobile'}
+      responses:
+        '201': {$ref: '#/components/responses/Student'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {name: student, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: updateStudent
+      description: Archive or restore without changing contact fields. Stale versions return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, phone, version, archived]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+                phone: {$ref: '#/components/schemas/Mobile'}
+                version: {type: integer, minimum: 1}
+                archived: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Student'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/search:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    post:
+      operationId: searchStudents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                query: {type: string, maxLength: 100}
+                archived: {type: boolean, default: false}
+                after: {type: [string, 'null'], description: Last student code from previous page}
+      responses:
+        '200':
+          description: Branch directory ordered by student code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: {$ref: '#/components/schemas/Student'}
+                  next: {type: [string, 'null']}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/mine:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: myStudentProfile
+      responses:
+        '200':
+          description: Only the caller's linked student profile, null if unlinked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profile]
+                properties:
+                  profile:
+                    oneOf:
+                      - {$ref: '#/components/schemas/Student'}
+                      - {type: 'null'}
+        default: {$ref: '#/components/responses/Error'}
 components:
+  parameters:
+    Branch: {name: branch, in: path, required: true, schema: {type: string, format: uuid}}
   schemas:
+    Mobile:
+      type: [string, 'null']
+      pattern: '^[+]91[6-9][0-9]{9}$'
+    Student:
+      type: object
+      required: [id, code, name, phone, archived, version]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        phone: {$ref: '#/components/schemas/Mobile'}
+        archived: {type: boolean}
+        version: {type: integer}
     Seat:
       type: object
       required: [id, label]
@@ -158,6 +268,11 @@ components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
   responses:
+    Student:
+      description: Saved branch student profile
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Student'}
     Error:
       description: Invalid request, authentication required, denied, missing, throttled or unavailable
       content:

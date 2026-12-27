@@ -9,6 +9,7 @@ import {
   Get,
   Put,
   Post,
+  HttpCode,
   Param,
   Module,
   Headers,
@@ -24,6 +25,7 @@ import { randomUUID } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 import { Workspaces } from "./workspaces";
 import { Capacity } from "./capacity";
+import { Students } from "./students";
 import { parseHours } from "./hours";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
@@ -107,6 +109,75 @@ class DirectoryController {
     return this.store.directory(await this.auth.verify(bearer(header)), id);
   }
 }
+const uuid = new ParseUUIDPipe({ version: "4" });
+@Controller("me/branches/:branch/students")
+class StudentController {
+  constructor(
+    @Inject("identity") private auth: Identity,
+    private students: Students,
+  ) {}
+  @Get("mine")
+  async mine(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.students.mine(
+      await this.auth.verify(bearer(header)),
+      branch,
+      res.get("X-Request-Id")!,
+    );
+  }
+  @Post("search")
+  @HttpCode(200)
+  async search(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.students.search(
+      await this.auth.verify(bearer(header)),
+      branch,
+      res.get("X-Request-Id")!,
+      body,
+    );
+  }
+  @Post()
+  async create(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Res({ passthrough: true }) res: Response,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const requestKey = await uuid.transform(key, { type: "custom" });
+    if (!requestKey) throw new BadRequestException();
+    return this.students.create(
+      await this.auth.verify(bearer(header)),
+      branch,
+      res.get("X-Request-Id")!,
+      requestKey,
+      body,
+    );
+  }
+  @Put(":student")
+  async edit(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Res({ passthrough: true }) res: Response,
+    @Param("student", uuid) student: string,
+    @Body() body: unknown,
+  ) {
+    return this.students.edit(
+      await this.auth.verify(bearer(header)),
+      branch,
+      res.get("X-Request-Id")!,
+      student,
+      body,
+    );
+  }
+}
 @Controller("demo")
 class DemoController {
   constructor(@Inject("identity") private auth: DemoIdentity) {}
@@ -126,12 +197,14 @@ export async function createApp(store: Workspaces, identity: Identity) {
     imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }])],
     controllers: [
       DirectoryController,
+      StudentController,
       ...(identity instanceof DemoIdentity ? [DemoController] : []),
     ],
     providers: [
       { provide: "identity", useValue: identity },
       { provide: Workspaces, useValue: store },
       { provide: Capacity, useValue: new Capacity(store.db) },
+      { provide: Students, useValue: new Students(store.db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
     ],
   })

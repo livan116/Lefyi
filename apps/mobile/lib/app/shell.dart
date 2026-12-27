@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../features/workspace.dart';
 import '../features/hours.dart';
 import '../features/seats.dart';
+import '../features/students.dart';
 
 ThemeData theme(bool dark) {
   final scheme =
@@ -138,6 +139,20 @@ class Shell extends ConsumerWidget {
                   if (refresh == true && context.mounted) await session.open();
                 },
               ),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => StudentsPage(branch)),
+              ),
+              icon: Icon(
+                branch.role == 'student'
+                    ? Icons.person_outline
+                    : Icons.people_outline,
+              ),
+              label: Text(branch.role == 'student' ? 'My profile' : 'Students'),
+            ),
+            const SizedBox(height: 12),
             if (branch.role != 'student' && branch.opens != null)
               FilledButton.icon(
                 onPressed: () => Navigator.push(

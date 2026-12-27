@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'student.dart';
+
 class Branch {
   Branch(Map<String, dynamic> data)
     : id = data['id'] as String,
@@ -128,6 +130,77 @@ class WorkspaceApi {
     return result['status'] == 'hold'
         ? DateTime.parse(result['expiresAt'] as String)
         : null;
+  }
+
+  Future<StudentPage> students(
+    String branch, {
+    required String query,
+    required bool archived,
+    String? after,
+  }) async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/students/search',
+      options: _options,
+      cancelToken: _cancel,
+      data: {'query': query, 'archived': archived, 'after': after},
+    );
+    final data = r.data!;
+    return (
+      items: (data['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(Student.new)
+          .toList(growable: false),
+      next: data['next'] as String?,
+    );
+  }
+
+  Future<Student?> myProfile(String branch) async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/students/mine',
+      options: _options,
+      cancelToken: _cancel,
+    );
+    final profile = r.data!['profile'] as Map<String, dynamic>?;
+    return profile == null ? null : Student(profile);
+  }
+
+  Future<Student> createStudent(
+    String branch,
+    String code,
+    String name,
+    String? phone,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final r = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/students',
+      options: options,
+      cancelToken: _cancel,
+      data: {'code': code, 'name': name, 'phone': phone},
+    );
+    return Student(r.data!);
+  }
+
+  Future<Student> updateStudent(
+    String branch,
+    Student current,
+    String name,
+    String? phone,
+    bool archived,
+  ) async {
+    final r = await _dio.put<Map<String, dynamic>>(
+      'me/branches/$branch/students/${current.id}',
+      options: _options,
+      cancelToken: _cancel,
+      data: {
+        'version': current.version,
+        'name': name,
+        'phone': phone,
+        'archived': archived,
+      },
+    );
+    return Student(r.data!);
   }
 
   void clear() {
