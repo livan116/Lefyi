@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import 'student.dart';
 import 'workspace.dart';
+import 'checkin_qr.dart';
 
 String visitTime(DateTime value) => value
     .toUtc()
@@ -32,6 +33,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
   }
 
   Future<void> refresh({
+    String? proof,
     bool change = false,
     String? visit,
     Map<String, String>? correction,
@@ -55,6 +57,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       record = await api.attendance(
         widget.branch.id,
         widget.student.id,
+        proof: proof,
         key: change ? const Uuid().v4() : null,
         visit: change ? visit : null,
       );
@@ -66,7 +69,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
         return;
       }
       error = switch (code) {
-        409 => 'The attendance status or reservation changed. Refresh to check the latest visit.',
+        409 =>
+          proof == null
+              ? 'The attendance status or reservation changed. Refresh to check the latest visit.'
+              : 'Code expired, already used or for another booking. Refresh and check the student.',
         429 => 'Wait a minute before refreshing.',
         _ =>
           change || correction != null
@@ -224,6 +230,33 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                       staff
                           ? 'No eligible reservation right now.'
                           : 'Currently checked out.',
+                    ),
+                  if (!staff && current == null)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.qr_code),
+                      label: const Text('Show check-in QR'),
+                      onPressed: () async {
+                        await showDialog<void>(
+                          context: context,
+                          builder: (_) =>
+                              CheckinCode(widget.branch.id, widget.student.id),
+                        );
+                        if (mounted) await refresh();
+                      },
+                    ),
+                  if (staff && current == null && eligible != null)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Scan QR'),
+                      onPressed: () async {
+                        final proof = await Navigator.push<String>(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ScanCode()),
+                        );
+                        if (mounted && proof != null) {
+                          await refresh(change: true, proof: proof);
+                        }
+                      },
                     ),
                   const SizedBox(height: 24),
                   Text('Recent visits · IST', style: text.titleLarge),

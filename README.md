@@ -101,6 +101,12 @@ The HTTP test creates TEST-FLOAT in Test Annex and persists an overnight booking
 
 Open Students → Attendance on a profile. Reception, managers and owners can start a visit during the student's actual reserved interval. Only the open visit can be checked out. Unclosed or late visits beyond scheduled end are flagged for review. Students can view their own latest 30 visits under My profile. This slice is manual and online only. A scheduled future admission does not authorize early entry. The backend tests use an isolated, currently active reservation for concurrency checks.
 
+### Check in with a QR code
+
+During an eligible reservation, open Student → My profile → Attendance → Show check-in QR. A code lasts at most 60 seconds. A new code replaces the previous one. As staff, open that student's attendance page in the same branch and choose Scan QR. The scanner requires camera access. Use the manual check-in control if camera access is unavailable.
+
+The QR payload contains a random single-use value. PostgreSQL stores its digest and binds it to the student, branch and current reservation. The server consumes it in the same transaction as the visit. A scan cannot log into the account. Keep the demonstration local and use synthetic identities only.
+
 ### Review an earlier departure
 
 On a closed visit, the linked student can select **Report earlier departure**. Choose a date and time in IST between check-in and recorded checkout. The branch owner can approve or reject the request on the same student's attendance screen. Refresh to see the decision. The original checkout and proposed time remain visible. Approved departures determine late flags. One request and one decision are allowed per visit. This does not change check-in or close an open visit.

@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 class VisitApi extends WorkspaceApi {
   VisitApi() : super('http://localhost/');
+  @override
+  Future<String> checkinCode(String branch, String student) async => 'a' * 43;
   bool entered = false, closed = false;
   bool pending = false;
   String? decision;
@@ -25,6 +27,7 @@ class VisitApi extends WorkspaceApi {
   Future<AttendanceRecord> attendance(
     String branch,
     String student, {
+    String? proof,
     String? key,
     String? visit,
   }) async {
@@ -91,6 +94,14 @@ void main() {
     await open(tester, 'student');
     expect(find.textContaining('Check in ·'), findsNothing);
     expect(find.text('No visits recorded.'), findsOneWidget);
+    await tester.tap(find.text('Show check-in QR'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('within 60 seconds'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Code expired'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
   });
   testWidgets(
     'owner confirms an earlier departure and retains the original time',

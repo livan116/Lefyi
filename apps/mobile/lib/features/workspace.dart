@@ -457,9 +457,19 @@ class WorkspaceApi {
     );
   }
 
+  Future<String> checkinCode(String branch, String student) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/students/$student/attendance/proof',
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return response.data!['code'] as String;
+  }
+
   Future<AttendanceRecord> attendance(
     String branch,
     String student, {
+    String? proof,
     String? key,
     String? visit,
   }) async {
@@ -475,7 +485,12 @@ class WorkspaceApi {
             cancelToken: _cancel,
           )
         : await _dio.post<Map<String, dynamic>>(
-            visit == null ? '$url/check-in' : '$url/$visit/check-out',
+            proof != null
+                ? '$url/scan'
+                : visit == null
+                ? '$url/check-in'
+                : '$url/$visit/check-out',
+            data: proof == null ? null : {'code': proof},
             options: options,
             cancelToken: _cancel,
           );
