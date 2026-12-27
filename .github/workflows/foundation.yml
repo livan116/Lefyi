@@ -7,27 +7,36 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22.20.0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.50.4
-      - name: API and isolated PostgreSQL
+      - name: Install locked API dependencies
+        working-directory: apps/api
+        run: npm ci
+      - name: Audit API dependencies
+        working-directory: apps/api
+        run: npm audit --audit-level=high
+      - name: Generate Prisma client and compile NestJS
+        working-directory: apps/api
+        run: npm run build
+      - name: Check TypeScript formatting
+        working-directory: apps/api
+        run: npx prettier --check src
+      - name: Isolated PostgreSQL integration tests
         working-directory: apps/api
         run: |
           echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
           export PATH="$(pg_config --bindir):$PATH"
-          npm ci
-          npm audit --audit-level=high
-          npm run build
-          npx prettier --check src
+          postgres --version
           npm test
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.4
       - name: Flutter and HTTP integration
         run: |
           cd apps/api
