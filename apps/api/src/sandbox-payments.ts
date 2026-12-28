@@ -138,17 +138,26 @@ export class SandboxPayments {
           : null;
     const record = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
-      // Successful renewals move the order to the newly issued invoice.
-      const [destination] = order
-        ? await tx.$queryRaw<
-            { id: string }[]
-          >`SELECT o.membership_id AS id FROM sandbox_order o JOIN fixed_membership m ON m.id=o.renewal_source WHERE o.id=${order}::uuid AND m.id=${membership}::uuid AND m.student_id=${student}::uuid AND m.branch_id=${branch}::uuid AND o.state='captured'`
-        : [];
-      const [row] = await tx.$queryRaw<
-        { item: ProviderRecord | null }[]
-      >`SELECT sandbox_checkout(${branch}::uuid,${student}::uuid,${destination?.id ?? membership}::uuid,${order ? null : key}::uuid,${trace}::uuid,${order ?? null}::uuid,${outcome}::text) AS item`;
-      if (!row.item) throw new ConflictException();
-      return row.item;
+      const lookup = async (invoice: string) => {
+        const [row] = await tx.$queryRaw<
+          { item: ProviderRecord | null }[]
+        >`SELECT sandbox_checkout(${branch}::uuid,${student}::uuid,${invoice}::uuid,${order ? null : key}::uuid,${trace}::uuid,${order ?? null}::uuid,${outcome}::text) AS item`;
+        return row.item;
+      };
+      // Acquire the source invoice lock before resolving a concurrent capture.
+      // A fresh statement then sees the order on its new invoice.
+      const original = await lookup(membership);
+      if (original) return original;
+      if (order) {
+        const [destination] = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT o.membership_id AS id FROM sandbox_order o JOIN fixed_membership m ON m.id=o.renewal_source WHERE o.id=${order}::uuid AND m.id=${membership}::uuid AND m.student_id=${student}::uuid AND m.branch_id=${branch}::uuid AND o.state='captured'`;
+        if (destination) {
+          const moved = await lookup(destination.id);
+          if (moved) return moved;
+        }
+      }
+      throw new ConflictException();
     });
     const { state, ...details } = record;
     if (!order || action === "delay" || !details.outcome || state !== "pending")

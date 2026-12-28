@@ -1957,7 +1957,7 @@ test("isolated directory and persistent preference", async (t) => {
       await checkout(term.id, student, { order, action: "delay" }).expect(200);
       assert.deepEqual(await history(), before);
       await Promise.all(
-        [1, 2].map(() =>
+        [1, 2, 3, 4].map(() =>
           checkout(term.id, student, { order, action: "reconcile" }).expect(
             200,
           ),
@@ -1965,6 +1965,12 @@ test("isolated directory and persistent preference", async (t) => {
       );
       const after = await history();
       assert.equal(after.length, before.length + 1);
+      await checkout(term.id, student, { order, action: "reconcile" }).expect(
+        200,
+      );
+      await checkout(term.id, staff, { order, action: "reconcile" }).expect(
+        409,
+      );
       const next = after[0];
       assert.equal(next.renews, term.id);
       assert.equal(next.start, term.endExclusive);
