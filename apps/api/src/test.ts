@@ -545,6 +545,48 @@ test("isolated directory and persistent preference", async (t) => {
         [responses[winner].body.id],
       );
       assert.equal((await retry()).body.status, "expired");
+      const replacement = await hold(staff, randomUUID()).expect(201);
+      const release = (token: string, target: string) =>
+        http
+          .delete(base + "/" + id + "/intervals/" + target)
+          .set("Authorization", token);
+      const block = (token: string, key = randomUUID(), reason = "repair") =>
+        http
+          .post(base + "/" + id + "/maintenance")
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send({ ...span, reason });
+      await block(staff).expect(403);
+      await block(owner).expect(409);
+      await release(student, replacement.body.id).expect(403);
+      await release(staff, replacement.body.id).expect(204);
+      await release(staff, replacement.body.id).expect(204);
+      const blockKey = randomUUID();
+      const [one, two] = await Promise.all([
+        block(owner, blockKey).expect(201),
+        block(owner, blockKey).expect(201),
+      ]);
+      assert.deepEqual(one.body, two.body);
+      await block(owner, blockKey, "cleaning").expect(409);
+      await hold(owner, blockKey).expect(409);
+      await hold(staff, randomUUID()).expect(409);
+      const blocked = (await list(owner).expect(200)).body[0];
+      assert.equal(blocked.reason, "repair");
+      assert.equal(blocked.releaseId, one.body.id);
+      assert.equal((await list(staff).expect(200)).body[0].releaseId, null);
+      await release(staff, one.body.id).expect(409);
+      await release(owner, one.body.id).expect(204);
+      assert.equal((await list(owner).expect(200)).body[0].available, true);
+      assert.equal(
+        (
+          await http
+            .get(base)
+            .query({ ...span, after: "A1" })
+            .set("Authorization", owner)
+            .expect(200)
+        ).body[0].label,
+        "A2",
+      );
       await hold(staff, randomUUID()).expect(201);
     },
   );
@@ -638,6 +680,27 @@ test("isolated directory and persistent preference", async (t) => {
         "SELECT starts,ends FROM reservation WHERE status='reserved' ORDER BY starts",
       );
       assert.equal(rows.rowCount, 7);
+      const fixed = (
+        await admin.query(
+          "SELECT id,seat_id FROM reservation WHERE membership_id=$1 LIMIT 1",
+          [first.body.id],
+        )
+      ).rows[0];
+      const seatUrl = path + "/" + branches[0].id + "/seats/" + fixed.seat_id;
+      await http
+        .delete(seatUrl + "/intervals/" + fixed.id)
+        .set("Authorization", owner)
+        .expect(409);
+      await http
+        .post(seatUrl + "/maintenance")
+        .set("Authorization", owner)
+        .set("Idempotency-Key", randomUUID())
+        .send({
+          start: date(30) + "T23:00",
+          end: date(31) + "T02:00",
+          reason: "repair",
+        })
+        .expect(409);
       assert.equal(
         rows.rows[6].ends.toISOString(),
         date(37) + "T00:30:00.000Z",
@@ -2762,6 +2825,36 @@ test("isolated directory and persistent preference", async (t) => {
       await write(owner, { ...expense, requestKey: randomUUID() }).expect(409);
       assert.equal((await read(owner).expect(200)).body.outgoing.length, 2);
       assert.equal(close.variancePaise, -5);
+      const costs = async (token: string, date: string, expected = 200) =>
+        (
+          await http
+            .get(path + "/" + branches[0].id + "/collections")
+            .query({ from: date, to: date })
+            .set("Authorization", token)
+            .expect(expected)
+        ).body;
+      const report = await costs(owner, day);
+      assert.deepEqual(report.outgoing, [
+        { day, category: "supplies", entries: 1, amountPaise: 1000 },
+        { day, category: "withdrawal", entries: 1, amountPaise: 1000 },
+      ]);
+      const nextDay = new Date(Date.parse(day) + 86400000)
+        .toISOString()
+        .slice(0, 10);
+      assert.equal((await costs(owner, nextDay)).previousExpensePaise, 1000);
+      await costs(staff, day, 404);
+      await costs(student, day, 404);
+      const priorDay = new Date(Date.parse(day) - 86400000)
+        .toISOString()
+        .slice(0, 10);
+      for (const category of ["rent", "salaries", "internet", "other"]) {
+        await http
+          .post(root + priorDay)
+          .set("Authorization", owner)
+          .send({ category, requestKey: randomUUID(), amountPaise: 235 })
+          .expect(200);
+      }
+      assert.equal((await costs(owner, day)).previousExpensePaise, 940);
       await write(staff, { decision: "accepted" }).expect(403);
       await write(owner, { decision: "investigate" }).expect(200);
       await write(owner, { decision: "accepted" }).expect(409);

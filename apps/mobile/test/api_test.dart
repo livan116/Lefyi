@@ -159,6 +159,32 @@ void main() {
     );
     final labels = (await api.seats(id, window)).map((s) => s.label);
     expect(labels, containsAll(['A-001', 'A-002', 'A-003', 'A-004']));
+    final maintenance = serviceWindow(
+      DateTime.now().toUtc().add(const Duration(days: 44)),
+      '22:30',
+      '01:00',
+    );
+    final seat = (await api.seats(
+      id,
+      maintenance,
+    )).firstWhere((s) => s.label == 'A-004');
+    final blockKey = const Uuid().v4();
+    await api.blockSeat(id, seat.id, maintenance, 'repair', blockKey);
+    await api.blockSeat(id, seat.id, maintenance, 'repair', blockKey);
+    final blocked = (await api.seats(
+      id,
+      maintenance,
+    )).firstWhere((s) => s.id == seat.id);
+    expect(blocked.state, 'blocked');
+    expect(blocked.available, isFalse);
+    await api.releaseSeat(id, seat.id, blocked.releaseId!);
+    expect(
+      (await api.seats(
+        id,
+        maintenance,
+      )).firstWhere((s) => s.id == seat.id).available,
+      isTrue,
+    );
     final matches = await api.students(
       id,
       query: 'TEST-FLOAT',

@@ -456,4 +456,26 @@ export async function applySchema(admin: Client) {
   ) {
     await admin.query(readFileSync("migrations/035_ticket_work.sql", "utf8"));
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.release_capacity(uuid,uuid,uuid)') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/036_seat_operations.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.operating_costs(uuid,date,date)') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/037_operating_costs.sql", "utf8"),
+    );
+  }
 }

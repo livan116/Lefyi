@@ -88,7 +88,7 @@ export class Collections {
       await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
       const [{ data }] = await tx.$queryRaw<
         { data: object | null }[]
-      >`SELECT collection_report(${branch}::uuid,${from}::date,${to}::date) AS data`;
+      >`SELECT collection_report(${branch}::uuid,${from}::date,${to}::date) || operating_costs(${branch}::uuid,${from}::date,${to}::date) AS data`;
       if (!data) throw new NotFoundException();
       return data;
     });
@@ -130,9 +130,16 @@ export class Collections {
         const { category, amountPaise, requestKey } = data;
         if (
           typeof category !== "string" ||
-          !["supplies", "utilities", "maintenance", "withdrawal"].includes(
-            category,
-          ) ||
+          ![
+            "supplies",
+            "utilities",
+            "maintenance",
+            "withdrawal",
+            "rent",
+            "internet",
+            "salaries",
+            "other",
+          ].includes(category) ||
           typeof amountPaise !== "number" ||
           !Number.isSafeInteger(amountPaise) ||
           amountPaise < 1 ||

@@ -105,16 +105,73 @@ export class Capacity {
     return span;
   }
   list(actor: string, branch: string, query: unknown) {
-    const range = interval(query);
+    if (!query || typeof query !== "object") throw new BadRequestException();
+    const { after, ...fields } = query as Record<string, unknown>;
+    if (
+      after !== undefined &&
+      (typeof after !== "string" || !/^[A-Z0-9][A-Z0-9-]{0,15}$/.test(after))
+    )
+      throw new BadRequestException();
+    const range = interval(fields);
     return this.run(actor, branch, async (tx, s) => {
       const { a, b } = await this.window(tx, s, range, branch);
       return tx.$queryRaw<
         { id: string; label: string; available: boolean }[]
-      >`SELECT s.id,s.label,NOT EXISTS (
- SELECT FROM reservation r WHERE r.seat_id=s.id AND r.organization_id=s.organization_id AND r.branch_id=s.branch_id
+      >`SELECT s.id,s.label,conflict.id IS NULL AS available,
+ conflict.status AS state,conflict.maintenance_reason AS reason,
+ CASE WHEN (conflict.status='hold' AND (conflict.actor=${actor} OR ${s.role === "owner"}::boolean))
+ OR (conflict.status='blocked' AND conflict.maintenance_reason IS NOT NULL AND ${s.role === "owner"}::boolean)
+ THEN conflict.id END AS "releaseId",
+ to_char(conflict.starts AT TIME ZONE ${s.zone},'YYYY-MM-DD HH24:MI') AS "busyFrom",
+ to_char(conflict.ends AT TIME ZONE ${s.zone},'YYYY-MM-DD HH24:MI') AS "busyUntil"
+ FROM seat s LEFT JOIN LATERAL (
+ SELECT r.* FROM reservation r WHERE r.seat_id=s.id AND r.organization_id=s.organization_id AND r.branch_id=s.branch_id
  AND r.status IN ('hold','reserved','blocked') AND (r.status!='hold' OR r.expires_at>clock_timestamp())
- AND tstzrange(r.starts,r.ends,'[)') && tstzrange(${a},${b},'[)')) AS available
- FROM seat s WHERE s.organization_id=${s.organization}::uuid AND s.branch_id=${branch}::uuid ORDER BY s.label LIMIT 100`;
+ AND tstzrange(r.starts,r.ends,'[)') && tstzrange(${a},${b},'[)') ORDER BY r.starts LIMIT 1) conflict ON true
+ WHERE s.organization_id=${s.organization}::uuid AND s.branch_id=${branch}::uuid AND s.label>${after ?? ""} ORDER BY s.label LIMIT 100`;
+    });
+  }
+  release(actor: string, branch: string, seat: string, id: string) {
+    return this.run(actor, branch, async (tx) => {
+      const [row] = await tx.$queryRaw<
+        { ok: boolean }[]
+      >`SELECT release_capacity(${branch}::uuid,${seat}::uuid,${id}::uuid) AS ok`;
+      if (!row.ok) throw new ConflictException();
+    });
+  }
+  block(
+    actor: string,
+    branch: string,
+    seat: string,
+    key: string,
+    body: unknown,
+  ) {
+    if (!body || typeof body !== "object") throw new BadRequestException();
+    const { reason, ...rest } = body as Record<string, unknown>;
+    if (
+      typeof reason !== "string" ||
+      !["repair", "cleaning", "safety", "equipment"].includes(reason)
+    )
+      throw new BadRequestException();
+    const range = interval(rest);
+    return this.run(actor, branch, async (tx, s) => {
+      if (s.role !== "owner") throw new ForbiddenException();
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}::text,36))`;
+      const [prior] = await tx.$queryRaw<
+        { id: string; status: string; matches: boolean }[]
+      >`SELECT id,status,seat_id=${seat}::uuid AND maintenance_reason=${reason} AND starts=(${range.start}::timestamp AT TIME ZONE ${s.zone}) AND ends=(${range.end}::timestamp AT TIME ZONE ${s.zone}) AS matches FROM reservation WHERE branch_id=${branch}::uuid AND actor=${actor} AND request_key=${key}::uuid`;
+      if (prior) {
+        if (!prior.matches) throw new ConflictException();
+        return { id: prior.id, status: prior.status };
+      }
+      const { a, b } = await this.window(tx, s, range, branch);
+      await tx.$executeRaw`UPDATE reservation SET status='expired',updated_at=now() WHERE seat_id=${seat}::uuid AND branch_id=${branch}::uuid AND status='hold' AND expires_at<=clock_timestamp()`;
+      const [saved] = await tx.$queryRaw<
+        { id: string; status: string }[]
+      >`INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends,status,expires_at,maintenance_reason)
+      SELECT organization_id,branch_id,id,${actor},${key}::uuid,${a},${b},'blocked',NULL,${reason} FROM seat WHERE branch_id=${branch}::uuid AND id=${seat}::uuid ON CONFLICT DO NOTHING RETURNING id,status`;
+      if (!saved) throw new ConflictException();
+      return saved;
     });
   }
   hold(
@@ -131,7 +188,7 @@ export class Capacity {
           (Hold & { matches: boolean })[]
         >`SELECT id,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "expiresAt",
  CASE WHEN status='hold' AND expires_at<=clock_timestamp() THEN 'expired' ELSE status END AS status,
- seat_id=${seat}::uuid AND starts=(${range.start}::timestamp AT TIME ZONE ${s.zone}) AND ends=(${range.end}::timestamp AT TIME ZONE ${s.zone}) AS matches
+ maintenance_reason IS NULL AND membership_id IS NULL AND seat_id=${seat}::uuid AND starts=(${range.start}::timestamp AT TIME ZONE ${s.zone}) AND ends=(${range.end}::timestamp AT TIME ZONE ${s.zone}) AS matches
  FROM reservation WHERE organization_id=${s.organization}::uuid AND branch_id=${branch}::uuid AND actor=${actor} AND request_key=${key}::uuid`;
         if (!row) return null;
         if (!row.matches) throw new ConflictException();

@@ -25,6 +25,23 @@ class CollectionReport {
     : from = data['from'] as String,
       to = data['to'] as String,
       zone = data['zone'] as String {
+    previousExpense = data['previousExpensePaise'] as int? ?? 0;
+    for (final row
+        in (data['outgoing'] as List? ?? []).cast<Map<String, dynamic>>()) {
+      final category = row['category'] as String;
+      final amount = row['amountPaise'] as int;
+      outgoing.add((
+        day: row['day'] as String,
+        category: category,
+        amount: amount,
+        entries: row['entries'] as int,
+      ));
+      if (category == 'withdrawal') {
+        withdrawn += amount;
+      } else {
+        expenses[category] = (expenses[category] ?? 0) + amount;
+      }
+    }
     for (final row in (data['rows'] as List).cast<Map<String, dynamic>>()) {
       final amounts = CollectionTotals(
         cash: row['cashPaise'] as int,
@@ -45,6 +62,28 @@ class CollectionReport {
     }
   }
   final String from, to, zone;
+  final expenses = <String, int>{};
+  final outgoing = <({String day, String category, int amount, int entries})>[];
+  int withdrawn = 0, previousExpense = 0;
+  int get cost => expenses.values.fold(0, (a, b) => a + b);
+  int get balance => total.net - cost;
+  Uint8List expenseCsv() {
+    final file = StringBuffer(
+      'Branch day,Category,Entries,Expense INR,Withdrawal INR\r\n',
+    );
+    for (final row in outgoing) {
+      final amount =
+          '${row.amount ~/ 100}.${(row.amount % 100).toString().padLeft(2, "0")}';
+      final category = RegExp(r'^[a-z]+$').hasMatch(row.category)
+          ? row.category
+          : 'other';
+      file.write(
+        '${row.day},$category,${row.entries},${category == "withdrawal" ? "0.00,$amount" : "$amount,0.00"}\r\n',
+      );
+    }
+    return utf8.encode(file.toString());
+  }
+
   final byCollector = <({String? code, String label}), CollectionTotals>{};
   final daily = <({String day, String label, CollectionTotals amounts})>[];
   CollectionTotals total = const CollectionTotals();

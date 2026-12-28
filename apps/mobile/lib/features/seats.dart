@@ -36,6 +36,8 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
   Branch get branch => widget.branch;
   Map<String, String> get span => serviceWindow(date, start, end);
   List<Seat>? seats;
+  final pages = <String?>[null];
+  final scroll = ScrollController();
   bool busy = false;
   String? error, notice;
   @override
@@ -47,12 +49,20 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
   @override
   void dispose() {
     label.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
-  Future<void> refresh({Seat? hold, bool add = false}) async {
+  Future<void> refresh({
+    Seat? hold,
+    bool add = false,
+    Seat? change,
+    String? reason,
+    bool reset = false,
+  }) async {
     if (!mounted || busy) return;
     final api = ref.read(apiProvider);
+    if (reset || add) pages.length = 1;
     setState(() {
       busy = true;
       error = null;
@@ -88,7 +98,32 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
           error = 'Seat unavailable. Choose another available seat.';
         }
       }
-      if (mounted) seats = await api.seats(branch.id, span);
+      if (change != null) {
+        final key = '${change.id}/$reason/$span';
+        try {
+          if (reason == null) {
+            await api.releaseSeat(branch.id, change.id, change.releaseId!);
+            notice = 'Interval released for ${change.label}.';
+          } else {
+            await api.blockSeat(
+              branch.id,
+              change.id,
+              span,
+              reason,
+              pending.putIfAbsent(key, () => const Uuid().v4()),
+            );
+            pending.remove(key);
+            notice = 'Maintenance request saved. Check the current seat status below.';
+          }
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 409) rethrow;
+          pending.remove(key);
+          error = 'This interval changed or overlaps another booking. Check the updated availability.';
+        }
+      }
+      if (mounted) {
+        seats = await api.seats(branch.id, {...span, 'after': ?pages.last});
+      }
     } on DioException catch (e) {
       if (!mounted) return;
       final code = e.response?.statusCode;
@@ -122,7 +157,7 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
     );
     if (!mounted || selected == null) return;
     date = selected;
-    await refresh();
+    await refresh(reset: true);
   }
 
   Future<void> time(bool opening) async {
@@ -142,7 +177,72 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
     } else {
       end = chosen;
     }
-    await refresh();
+    await refresh(reset: true);
+  }
+
+  Future<void> manage(Seat seat) async {
+    final release = seat.releaseId != null;
+    String reason = 'repair';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          release
+              ? 'Release ${seat.label}?'
+              : 'Block ${seat.label} for maintenance?',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              release
+                  ? '${seat.busyFrom} to ${seat.busyUntil} IST'
+                  : '${span["start"]} to ${span["end"]} IST',
+            ),
+            Text(
+              release
+                  ? 'The entire interval shown above will become bookable.'
+                  : 'This prevents new bookings during the selected interval. Existing bookings cannot be displaced.',
+            ),
+            if (!release)
+              DropdownButtonFormField<String>(
+                initialValue: reason,
+                decoration: const InputDecoration(labelText: 'Reason'),
+                items: [
+                  for (final r in ['repair', 'cleaning', 'safety', 'equipment'])
+                    DropdownMenuItem(value: r, child: Text(r)),
+                ],
+                onChanged: (v) => reason = v!,
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(release ? 'Confirm release' : 'Confirm block'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) {
+      await refresh(change: seat, reason: release ? null : reason);
+    }
+  }
+
+  void turnPage({String? next}) {
+    if (next == null) {
+      pages.removeLast();
+    } else {
+      pages.add(next);
+    }
+    if (scroll.hasClients) scroll.jumpTo(0);
+    refresh();
   }
 
   @override
@@ -156,6 +256,7 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
             child: ListView(
+              controller: scroll,
               padding: const EdgeInsets.all(24),
               children: [
                 Text(
@@ -242,8 +343,8 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
                     Text(
                       '${list.where((s) => s.available).length} available of ${list.length} shown',
                     ),
-                  if (list.length == 100)
-                    const Text('Showing the first 100 seats.'),
+                  if (pages.length > 1 || list.length == 100)
+                    Text('Page ${pages.length}'),
                   for (final seat in list)
                     Card(
                       child: Padding(
@@ -262,12 +363,51 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
                                 onPressed: () => refresh(hold: seat),
                                 child: const Text('Hold for 10 min'),
                               )
-                            else
-                              const Text('Unavailable'),
+                            else ...[
+                              Text(switch (seat.state) {
+                                'blocked' =>
+                                  'Maintenance · ${seat.reason ?? "blocked"}',
+                                'hold' => 'On hold',
+                                'reserved' => 'Reserved',
+                                _ => 'Unavailable',
+                              }),
+                              if (seat.busyFrom != null)
+                                Text(
+                                  '${seat.busyFrom} to ${seat.busyUntil} IST',
+                                ),
+                            ],
+                            if (seat.available && branch.role == 'owner')
+                              TextButton(
+                                onPressed: () => manage(seat),
+                                child: const Text('Block for maintenance'),
+                              ),
+                            if (seat.releaseId != null)
+                              TextButton(
+                                onPressed: () => manage(seat),
+                                child: Text(
+                                  seat.state == 'hold'
+                                      ? 'Release hold'
+                                      : 'Remove block',
+                                ),
+                              ),
                           ],
                         ),
                       ),
                     ),
+                  Wrap(
+                    children: [
+                      if (pages.length > 1)
+                        TextButton(
+                          onPressed: () => turnPage(),
+                          child: const Text('Previous seats'),
+                        ),
+                      if (list.length == 100)
+                        TextButton(
+                          onPressed: () => turnPage(next: list.last.label),
+                          child: const Text('Next seats'),
+                        ),
+                    ],
+                  ),
                 ],
               ],
             ),

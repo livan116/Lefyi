@@ -115,3 +115,9 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] 36 backend tests passed including deadline filtering, repeated work starts, scan rejection, private photo retrieval, cross-branch denial and a 21-table restore. The Windows demo scanned a synthetic PNG with Defender and served its sanitized JPEG to authorized staff. The student confirmed the fix. Linux photo uploads require ClamAV with current definitions.
 - [x] Flutter analysis, 46 tests including the live HTTP suite, and the staff/student role walkthrough passed.
 - [ ] Physical Android photo picker and iOS verification remain open.
+
+## Seat operations and expenses
+
+- [x] [Hosted ticket verification](https://github.com/livan116/Lefyi/actions/runs/52324111501) passed. Migration 036 adds maintenance blocks and audited release of blocks and temporary holds. Availability includes the earliest conflicting interval and supports pages of 100 seats. Release never cancels membership allocations.
+- [x] Migration 037 adds rent, salaries, internet and other cash expenses. The owner report compares drawer costs across equal periods, separates withdrawals and estimates cash surplus from recorded transactions. The expense CSV preserves paise.
+- [x] 36 backend tests, Flutter analysis, 48 mobile tests and the role walkthrough passed. The live Flutter client blocked and released a seat across midnight and verified availability. The database rejected a block and a release against a confirmed membership.

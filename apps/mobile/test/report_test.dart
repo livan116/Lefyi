@@ -50,6 +50,39 @@ class ReportApi extends WorkspaceApi {
 
 void main() {
   test(
+    'expenses exclude withdrawals and preserve a negative balance with paise',
+    () {
+      final report = CollectionReport({
+        'from': '2026-12-01',
+        'to': '2026-12-02',
+        'zone': 'Asia/Kolkata',
+        'rows': [],
+        'previousExpensePaise': 800,
+        'outgoing': [
+          {
+            'day': '2026-12-02',
+            'category': 'rent',
+            'amountPaise': 1005,
+            'entries': 2,
+          },
+          {
+            'day': '2026-12-01',
+            'category': 'withdrawal',
+            'amountPaise': 501,
+            'entries': 1,
+          },
+        ],
+      });
+      expect(report.cost, 1005);
+      expect(report.balance, -1005);
+      expect(report.withdrawn, 501);
+      expect(report.previousExpense, 800);
+      final csv = utf8.decode(report.expenseCsv());
+      expect(csv, contains('rent,2,10.05,0.00'));
+      expect(csv, contains('withdrawal,1,0.00,5.01'));
+    },
+  );
+  test(
     'daily CSV retains paise and excludes simulated money from staff net',
     () async {
       final api = ReportApi();

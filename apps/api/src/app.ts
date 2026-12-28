@@ -233,6 +233,39 @@ class DirectoryController {
       query,
     );
   }
+  @Post("branches/:id/seats/:seat/maintenance")
+  async blockSeat(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Param("seat", uuid) seat: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const requestKey = await uuid.transform(key, { type: "custom" });
+    if (!requestKey) throw new BadRequestException();
+    return this.capacity.block(
+      await this.auth.verify(bearer(header)),
+      id,
+      seat,
+      requestKey,
+      body,
+    );
+  }
+  @Delete("branches/:id/seats/:seat/intervals/:target")
+  @HttpCode(204)
+  async releaseSeat(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Param("seat", uuid) seat: string,
+    @Param("target", uuid) target: string,
+  ) {
+    await this.capacity.release(
+      await this.auth.verify(bearer(header)),
+      id,
+      seat,
+      target,
+    );
+  }
   @Post("branches/:id/seats/:seat/holds")
   async hold(
     @Headers("authorization") header: string,

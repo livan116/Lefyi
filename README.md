@@ -51,6 +51,12 @@ Owners can select **Set daily hours** and enter times such as 19:30 and 06:00. C
 
 The local runner applies migrations 002 through 014 to new and existing demos on startup. Install PostgreSQL with btree_gist available. The hours update trigger records changes in hours_audit. The application role cannot read, update or delete these audit rows. Active or future holds, blocks, reservations and unexpired floating memberships prevent hours changes.
 
+### Manage seat maintenance and holds
+
+Open **Seats** and choose a future interval within branch hours. Owners can select **Block for maintenance** on a free seat. The database rejects overlaps with bookings, other blocks and live holds. Choose **Remove block** to release the entire interval shown in the confirmation. Team members can release their own holds. Owners can release any hold in their branch. This never cancels a confirmed reservation.
+
+Availability shows the earliest conflict in the selected window. Narrow the time range to inspect a later conflict. Browse inventory in pages of 100 seats.
+
 ### Schedule a holiday
 
 Open Branch holidays to see full-day closures in the selected branch. Owners can add or reopen future dates. A closure starts at local midnight and ends at the next midnight. A session ending exactly when the holiday starts remains valid. A session continuing into the holiday conflicts. The server rejects closures affecting reservations, active holds or floating access and rejects new bookings that would overlap a closure.
@@ -104,6 +110,10 @@ Return as the reporting student and refresh. Choose **Confirm fix** to move the 
 The Maintenance filter automatically includes open and assigned AC, Wi-Fi, charging, water, washroom and furniture reports. Resolution removes the report from this queue. Reopening restores it. This filter never changes seat availability. After claiming a ticket, choose **Start work** and select priority. The pilot uses a 24-hour resolution target for standard reports and 4 hours for urgent ones, measured from submission. **Overdue** shows unresolved reports past that target.
 
 As a student, select **Add photo** on an open report. Choose one JPEG or PNG of at most 2 MiB and 16 million pixels. Use synthetic images in the demo. The API quarantines uploads for Windows Defender or ClamAV scanning, then re-encodes to JPEG with a maximum edge of 1280 pixels. The Linux host needs clamscan with current definitions. Failed scans block storage. The authenticated photo endpoint checks access on every read. Photos are stored in the private PostgreSQL demo database and included in backups.
+
+### Compare operating costs
+
+Open **Collections by date and staff** as Owner and choose a period of up to 92 days. The cost section groups cash expenses by category and compares the total with the immediately preceding period of the same length. Withdrawals reduce drawer cash but are excluded from expenses. The cash surplus estimate subtracts recorded expenses from net collections. Missing expenses and days without a completed register can make the estimate incomplete. **Save expense CSV** exports totals in INR per day and category with separate expense and withdrawal columns.
 
 ### Check student profiles
 
@@ -177,7 +187,7 @@ For an already credited simulated receipt, choose **Simulate online refund**. Th
 
 ### Close a day
 
-As Owner, choose **Daily cash close** on the branch home screen. Select a completed IST day. Record any cash spent on supplies, maintenance or utilities, and any withdrawals, before staff count the drawer. These entries are permanent. Check the list after a connection failure before entering another amount.
+As Owner, choose **Daily cash close** on the branch home screen. Select a completed IST day. Record cash expenses for supplies, maintenance, utilities, rent, salaries, internet or other costs, and any withdrawals, before staff count the drawer. These entries are permanent. Check the list after a connection failure before entering another amount.
 
 As Staff, choose the same day and submit the opening float and counted cash. Expected cash equals the opening float plus cash receipts minus refunds, expenses and withdrawals. A changed outgoing total requires refreshing the register before submitting. Each branch has one count per day. As Owner, open the same date to accept the count or flag it for investigation. The decision is final in this demo. A branch needs a separate staff member to submit the count.
 

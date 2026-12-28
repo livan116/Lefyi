@@ -30,7 +30,7 @@ class _ReportPageState extends ConsumerState<ReportPage> {
     Future.microtask(() => load());
   }
 
-  Future<void> load({bool export = false}) async {
+  Future<void> load({bool export = false, bool costs = false}) async {
     if (!mounted || busy) return;
     setState(() {
       busy = true;
@@ -43,12 +43,14 @@ class _ReportPageState extends ConsumerState<ReportPage> {
           .collections(widget.branch.id, dateLabel(start), dateLabel(end));
       if (!mounted) return;
       report = data;
-      if (export && data.daily.isNotEmpty) {
+      if ((export && data.daily.isNotEmpty) ||
+          (costs && data.outgoing.isNotEmpty)) {
         final path = await FilePicker.saveFile(
-          dialogTitle: 'Save daily collections',
-          fileName: 'lefyi-${widget.branch.id}-${data.from}-${data.to}.csv',
+          dialogTitle: costs ? 'Save daily costs' : 'Save daily collections',
+          fileName:
+              'lefyi-${costs ? "costs" : "collections"}-${widget.branch.id}-${data.from}-${data.to}.csv',
           mimeType: 'text/csv',
-          bytes: data.csv(),
+          bytes: costs ? data.expenseCsv() : data.csv(),
         );
         if (mounted && path != null) {
           ScaffoldMessenger.of(context)
@@ -185,6 +187,36 @@ class _ReportPageState extends ConsumerState<ReportPage> {
                   'Saving refreshes the report. Keep the file private.',
                 ),
               ],
+              const SizedBox(height: 16),
+              Text('Operating costs', style: theme.textTheme.titleMedium),
+              Text('Recorded cash expenses · ${hallPrice(data.cost)}'),
+              for (final e in data.expenses.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(e.key[0].toUpperCase() + e.key.substring(1)),
+                  trailing: Text(hallPrice(e.value)),
+                ),
+              Text(
+                'Previous equal period · ${hallPrice(data.previousExpense)}',
+              ),
+              Text(
+                'Change in costs · ${hallPrice(data.cost - data.previousExpense)}',
+              ),
+              Text('Withdrawals excluded · ${hallPrice(data.withdrawn)}'),
+              const Divider(),
+              Text(
+                'Estimated cash surplus · ${hallPrice(data.balance)}',
+                style: theme.textTheme.titleMedium,
+              ),
+              const Text(
+                'Net collections less recorded cash expenses. Excludes simulated payments, withdrawals and unrecorded costs. This is a cash-based estimate.',
+              ),
+              if (data.outgoing.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: () => load(costs: true),
+                  icon: const Icon(Icons.download),
+                  label: const Text('Save expense CSV'),
+                ),
             ],
           ],
         ),

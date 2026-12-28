@@ -18,6 +18,10 @@ class RegisterPage extends ConsumerStatefulWidget {
 class _RegisterState extends ConsumerState<RegisterPage> {
   static const categories = {
     'supplies': 'Supplies',
+    'rent': 'Rent',
+    'internet': 'Internet',
+    'salaries': 'Salaries',
+    'other': 'Other expense',
     'maintenance': 'Maintenance',
     'utilities': 'Utilities',
     'withdrawal': 'Withdrawal',

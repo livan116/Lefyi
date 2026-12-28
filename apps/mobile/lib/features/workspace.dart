@@ -41,8 +41,14 @@ class Seat {
   Seat(Map<String, dynamic> data)
     : id = data['id'] as String,
       label = data['label'] as String,
+      state = data['state'] as String?,
+      reason = data['reason'] as String?,
+      releaseId = data['releaseId'] as String?,
+      busyFrom = data['busyFrom'] as String?,
+      busyUntil = data['busyUntil'] as String?,
       available = data['available'] as bool;
   final String id, label;
+  final String? state, reason, releaseId, busyFrom, busyUntil;
   final bool available;
 }
 
@@ -271,6 +277,31 @@ class WorkspaceApi {
         .cast<Map<String, dynamic>>()
         .map(Seat.new)
         .toList(growable: false);
+  }
+
+  Future<void> blockSeat(
+    String branch,
+    String seat,
+    Map<String, String> span,
+    String reason,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/seats/$seat/maintenance',
+      data: {...span, 'reason': reason},
+      options: options,
+      cancelToken: _cancel,
+    );
+  }
+
+  Future<void> releaseSeat(String branch, String seat, String target) async {
+    await _dio.delete<void>(
+      'me/branches/$branch/seats/$seat/intervals/$target',
+      options: _options,
+      cancelToken: _cancel,
+    );
   }
 
   Future<DateTime?> hold(

@@ -406,8 +406,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [from, to, zone, rows]
+                required: [from, to, zone, rows, outgoing, previousExpensePaise]
                 properties:
+                  previousExpensePaise: {type: integer, minimum: 0, description: Recorded drawer costs in the preceding equal-length period excluding withdrawals}
+                  outgoing:
+                    type: array
+                    items:
+                      type: object
+                      required: [day, category, entries, amountPaise]
+                      properties:
+                        day: {type: string, format: date}
+                        category: {$ref: '#/components/schemas/DrawerCategory'}
+                        entries: {type: integer, minimum: 1}
+                        amountPaise: {type: integer, minimum: 1}
                   from: {type: string, format: date}
                   to: {type: string, format: date}
                   zone: {type: string}
@@ -612,11 +623,12 @@ paths:
     get:
       operationId: listAvailableSeats
       parameters:
+        - {name: after, in: query, schema: {type: string, maxLength: 16}, description: Last seat label on previous page}
         - {name: start, in: query, required: true, schema: {$ref: '#/components/schemas/LocalMinute'}}
         - {name: end, in: query, required: true, schema: {$ref: '#/components/schemas/LocalMinute'}}
       responses:
         '200':
-          description: First 100 seats by label with availability for the requested interval
+          description: Up to 100 seats ordered by label with the earliest conflict for the requested interval
           content:
             application/json:
               schema:
@@ -629,6 +641,52 @@ paths:
                       required: [available]
                       properties:
                         available: {type: boolean}
+                        state: {enum: [hold, blocked, reserved, null]}
+                        reason: {enum: [repair, cleaning, safety, equipment, null]}
+                        busyFrom: {type: [string, 'null']}
+                        busyUntil: {type: [string, 'null']}
+                        releaseId: {type: [string, 'null'], format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{id}/seats/{seat}/maintenance:
+    post:
+      operationId: blockSeat
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: seat, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/RequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start, end, reason]
+              additionalProperties: false
+              properties:
+                start: {$ref: '#/components/schemas/LocalMinute'}
+                end: {$ref: '#/components/schemas/LocalMinute'}
+                reason: {enum: [repair, cleaning, safety, equipment]}
+      responses:
+        '201':
+          description: Owner-created maintenance interval or original record on retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: {type: string, format: uuid}
+                  status: {enum: [blocked, released]}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{id}/seats/{seat}/intervals/{target}:
+    delete:
+      operationId: releaseCapacity
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: seat, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: target, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Released a hold or maintenance block. Confirmed reservations cannot be released.}
         default: {$ref: '#/components/responses/Error'}
   /me/branches/{id}/seats/{seat}/holds:
     post:
@@ -872,7 +930,7 @@ paths:
                   additionalProperties: false
                   required: [category, amountPaise, requestKey]
                   properties:
-                    category: {type: string, enum: [supplies, utilities, maintenance, withdrawal]}
+                    category: {$ref: '#/components/schemas/DrawerCategory'}
                     amountPaise: {type: integer, minimum: 1, maximum: 99999999}
                     requestKey: {type: string, format: uuid}
                 - type: object
@@ -1231,6 +1289,7 @@ components:
     RequestKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
     Branch: {name: branch, in: path, required: true, schema: {type: string, format: uuid}}
   schemas:
+    DrawerCategory: {type: string, enum: [supplies, utilities, maintenance, rent, salaries, internet, other, withdrawal]}
     TicketId:
       type: object
       required: [id]
@@ -1346,7 +1405,7 @@ components:
                   required: [id, category, amountPaise]
                   properties:
                     id: {type: string, format: uuid}
-                    category: {type: string, enum: [supplies, utilities, maintenance, withdrawal]}
+                    category: {$ref: '#/components/schemas/DrawerCategory'}
                     amountPaise: {type: integer, minimum: 1}
               close:
                 type: [object, 'null']
