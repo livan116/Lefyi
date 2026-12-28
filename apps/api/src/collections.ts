@@ -382,7 +382,7 @@ export class Collections {
           }[];
         }[]
       >`
-        SELECT (SELECT jsonb_build_object('id',id,'amountPaise',amount,'state',state,'canSimulate',actor=${actor} AND outcome IS NULL AND state='pending')
+        SELECT (SELECT jsonb_build_object('id',id,'amountPaise',amount,'state',state,'renewal',coalesce(renewal_source=membership_id,false),'canSimulate',actor=${actor} AND outcome IS NULL AND state='pending')
           FROM sandbox_order WHERE membership_id=${id}::uuid ORDER BY created_at DESC,id LIMIT 1) AS checkout,
         coalesce((SELECT jsonb_agg(jsonb_build_object(
           'id',id,'amountPaise',amount,'balancePaise',balance_before-amount,'recordedAt',recorded_at,

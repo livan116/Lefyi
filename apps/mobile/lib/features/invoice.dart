@@ -137,6 +137,17 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       if (!mounted) return;
       amount.clear();
       invoice = data;
+      if (order?.renewal == true &&
+          order?.state == 'pending' &&
+          data.checkout?.id != order?.id) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Check membership history for the renewed term and its receipt.',
+            ),
+          ),
+        );
+      }
       if (checkoutAction != null || data.checkout?.state == 'pending') {
         checkoutKey = null;
       }
@@ -550,9 +561,15 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                 const SizedBox(height: 16),
                 Text('Test checkout', style: theme.textTheme.titleMedium),
                 const Text('Simulation only. No money moves.'),
+                if (order?.renewal == true)
+                  Text(
+                    'Same-plan renewal from ${widget.membership.endExclusive}. The new term starts only after payment verification and an availability check.',
+                  ),
                 if (order != null && order.state == 'review') ...[
-                  const Text(
-                    'The balance changed during checkout. Payment held for review. Do not pay again.',
+                  Text(
+                    order.renewal
+                        ? 'Renewal could not be completed. Payment held for review. Do not pay again.'
+                        : 'The balance changed during checkout. Payment held for review. Do not pay again.',
                   ),
                   Text('Held amount ${hallPrice(order.amount)}'),
                   if (widget.branch.role == 'owner')

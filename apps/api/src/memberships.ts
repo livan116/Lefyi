@@ -469,7 +469,9 @@ export class Memberships {
       if (!known) throw new NotFoundException();
       return tx.$queryRaw<
         Membership[]
-      >`SELECT ${columns}, (SELECT state FROM renewal_request WHERE membership_id=fixed_membership.id) AS "renewalRequest" FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid ORDER BY first_day DESC LIMIT 25`;
+      >`SELECT ${columns}, (SELECT state FROM renewal_request WHERE membership_id=fixed_membership.id) AS "renewalRequest",
+        (SELECT state FROM sandbox_order WHERE renewal_source=fixed_membership.id AND state IN ('pending','review')) AS "renewalCheckout"
+        FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid ORDER BY first_day DESC LIMIT 25`;
     });
   }
 
@@ -545,6 +547,9 @@ export class Memberships {
         return prior;
       }
       if (renews) {
+        const [open] =
+          (await tx.$queryRaw`SELECT 1 FROM sandbox_order WHERE renewal_source=${renews}::uuid AND state IN ('pending','review')`) as unknown[];
+        if (open) throw new ConflictException();
         const [request] = await tx.$queryRaw<
           { state: string }[]
         >`SELECT state FROM renewal_request WHERE membership_id=${renews}::uuid`;

@@ -102,6 +102,10 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
   }
 
   Future<void> renew(Membership m) async {
+    final canOffer =
+        m.renewalRequest == 'pending' &&
+        m.pricePaise > 0 &&
+        ref.read(apiProvider).sandboxEnabled;
     final first = DateTime.parse(m.endExclusive);
     final dates = period(first, m.opens, m.closes, m.days);
     final access = m.floating
@@ -110,7 +114,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     final terms = m.pricePaise > 0
         ? 'The current term must be paid in full. Approving credit reserves access now and creates a new invoice for ${hallPrice(m.pricePaise)}. No payment is taken.'
         : 'This term is complimentary.';
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
@@ -120,15 +124,20 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
               : 'Review renewal',
         ),
         content: Text(
-          '${student.name} · ${student.code}\n${m.planName} · ${m.days} sessions\n$dates\n$access\n\n$terms',
+          '${student.name} · ${student.code}\n${m.planName} · ${m.days} sessions\n$dates\n$access\n\n$terms${canOffer ? "\n\nOffering test checkout lets the student pay first. No seat is held. The renewal requires verified payment and available sessions. No real money moves." : ""}',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
+          if (canOffer)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(ctx, 'offer'),
+              child: const Text('Offer test checkout'),
+            ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(ctx, 'renew'),
             child: Text(
               m.pricePaise > 0 ? 'Approve credit and renew' : 'Confirm renewal',
             ),
@@ -136,13 +145,14 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         ],
       ),
     );
-    if (mounted && ok == true) await refresh(renewal: m);
+    if (mounted && ok != null) await refresh(renewal: m, offer: ok == 'offer');
   }
 
   Future<void> refresh({
     WeeklySeat? choice,
     bool floating = false,
     Membership? renewal,
+    bool offer = false,
     ({String term, String state})? request,
   }) async {
     if (!mounted) return;
@@ -165,6 +175,18 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         } on DioException catch (e) {
           if (e.response?.statusCode != 409) rethrow;
           error = 'Request unavailable. Check the current balance, dates and request status.';
+        }
+      } else if (offer && renewal != null) {
+        final token = 'offer/${renewal.id}';
+        final key = keys.putIfAbsent(token, () => const Uuid().v4());
+        try {
+          await api.offerRenewal(branch.id, student.id, renewal.id, key);
+          keys.remove(token);
+          notice = 'Checkout updated. Review the status in membership history.';
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 409) rethrow;
+          keys.remove(token);
+          error = 'Checkout unavailable. Check the request, balance, dates and seat availability.';
         }
       } else if (renewal != null) {
         final key = keys.putIfAbsent(
@@ -494,7 +516,16 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                                     : () => changeRequest(m, 'pending'),
                                 child: const Text('Request renewal'),
                               ),
-                            if (owner && !stale && available(m))
+                            if (m.renewalCheckout != null)
+                              Text(
+                                m.renewalCheckout == 'review'
+                                    ? 'Renewal payment held for review. Do not pay again.'
+                                    : 'Renewal checkout pending. Access has not been extended.',
+                              ),
+                            if (owner &&
+                                !stale &&
+                                available(m) &&
+                                m.renewalCheckout == null)
                               OutlinedButton(
                                 onPressed: busy ? null : () => renew(m),
                                 child: Text(
@@ -524,14 +555,21 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                               FilledButton.tonal(
                                 onPressed: busy
                                     ? null
-                                    : () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              InvoicePage(branch, student, m),
-                                        ),
-                                      ),
-                                child: const Text('Balance and receipts'),
+                                    : () async {
+                                        await Navigator.push(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                InvoicePage(branch, student, m),
+                                          ),
+                                        );
+                                        await refresh();
+                                      },
+                                child: Text(
+                                  m.renewalCheckout != null
+                                      ? 'Open renewal payment'
+                                      : 'Balance and receipts',
+                                ),
                               ),
                             ],
                             if (m.floating)

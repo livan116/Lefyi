@@ -111,7 +111,15 @@ On the owner dashboard, **Upcoming renewals** lists the last service dates in th
 
 For a priced renewal, **Approve credit and renew** explicitly grants access on credit and creates a separate unpaid invoice. No funds move. The new term requires the same valid plan, price and hours. Fixed seats must be available for every session. Floating renewals keep floating access and require separate bookings. A failed seat allocation rolls back the entire renewal. On a timeout, refresh history before retrying. Students can request renewal for a settled final term ending within 180 days by choosing **Request renewal** in membership history. This sends the request to the owner without reserving a seat or charging a fee.
 
-As Owner, open **Upcoming renewals → Pending requests** and select the student. Choose **Review student request** to approve through the normal renewal flow, or **Decline request**. Students can withdraw before approval. Withdrawal and rejection close the request for that term. The student can refresh membership history to see the outcome and open the new invoice for sandbox payment. Automatic renewal upon verified payment remains pending.
+As Owner, open **Upcoming renewals → Pending requests** and select the student. Choose **Review student request** to approve through the normal renewal flow, or **Decline request**. Students can withdraw before approval. Withdrawal and rejection close the request for that term.
+
+### Renew after sandbox payment
+
+For a priced request in the demo, choose **Offer test checkout** to let the student pay before access is granted. No money moves. This offer does not hold the seat. The owner cannot also grant credit while the payment is pending or held.
+
+As the linked Student, refresh membership history, select **Open renewal payment** on the original term and simulate approval. For a delayed confirmation use **Check payment status** or wait for reconciliation. Return to membership history for the new term and open its invoice for the receipt. A declined checkout leaves the request open for a new offer.
+
+The server verifies the simulated capture, checks the request, plan, account access, original balance, closures and availability again, and commits the renewal, all fixed sessions and the paid invoice together. If access cannot be granted, the original term shows a held payment. As Owner, open that payment and choose **Return held test payment**. No credit is posted for a held payment.
 
 ### Record a sandbox cash payment
 

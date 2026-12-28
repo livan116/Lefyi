@@ -378,7 +378,7 @@ test("isolated directory and persistent preference", async (t) => {
         first.body,
       );
       assert.deepEqual((await history(linked.id).expect(200)).body, [
-        { ...first.body, renewalRequest: null },
+        { ...first.body, renewalRequest: null, renewalCheckout: null },
       ]);
       const requestUrl =
         base +
@@ -1745,6 +1745,172 @@ test("isolated directory and persistent preference", async (t) => {
         ).body.duePaise;
       assert.equal(await balance(original.id), 0);
       assert.equal(await balance(a.body.id), 49905);
+    },
+  );
+  await t.test(
+    "only verified student captures renew access and late payment is held",
+    async () => {
+      const branch = branches[0].id;
+      const version = (await get(owner)).body.branches[0].version;
+      const source = (
+        await admin.query(
+          "SELECT student_id,seat_id,plan_id FROM fixed_membership WHERE branch_id=$1 AND price_paise=49905 AND seat_id IS NOT NULL LIMIT 1",
+          [branch],
+        )
+      ).rows[0];
+      const root =
+        path + "/" + branch + "/students/" + source.student_id + "/memberships";
+      const history = async () =>
+        (await http.get(root).set("Authorization", student).expect(200)).body;
+      const term = (
+        await http
+          .post(root)
+          .set("Authorization", owner)
+          .set("Idempotency-Key", randomUUID())
+          .send({
+            branchVersion: version,
+            start: new Date(Date.now() + 130 * 86400000)
+              .toISOString()
+              .slice(0, 10),
+            seatId: source.seat_id,
+            planId: source.plan_id,
+          })
+          .expect(201)
+      ).body;
+      const checkout = (
+        id: string,
+        token: string,
+        body: object,
+        key = randomUUID(),
+      ) =>
+        http
+          .post(root.replace("/me/", "/sandbox/") + "/" + id + "/checkout")
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(body);
+      const request = (id: string, state = "pending") =>
+        http
+          .put(root + "/" + id + "/renewal-request")
+          .set("Authorization", student)
+          .send({ state })
+          .expect(200);
+      const offer = { action: "offerRenewal" };
+      const first = (await checkout(term.id, student, {}).expect(200)).body
+        .order;
+      await checkout(term.id, student, {
+        order: first,
+        action: "capture",
+      }).expect(200);
+      await checkout(term.id, owner, offer).expect(409);
+      await request(term.id);
+      await checkout(term.id, student, offer).expect(409);
+      await checkout(term.id, staff, offer).expect(409);
+      const key = randomUUID();
+      const order = (await checkout(term.id, owner, offer, key).expect(200))
+        .body.order;
+      assert.equal(
+        (await checkout(term.id, owner, offer, key).expect(200)).body.order,
+        order,
+      );
+      await checkout(term.id, owner, offer).expect(409);
+      await checkout(term.id, owner, { order, action: "capture" }).expect(409);
+      const before = await history();
+      assert.equal(before[0].renewalCheckout, "pending");
+      await checkout(term.id, student, { order, action: "delay" }).expect(200);
+      assert.deepEqual(await history(), before);
+      await Promise.all(
+        [1, 2].map(() =>
+          checkout(term.id, student, { order, action: "reconcile" }).expect(
+            200,
+          ),
+        ),
+      );
+      const after = await history();
+      assert.equal(after.length, before.length + 1);
+      const next = after[0];
+      assert.equal(next.renews, term.id);
+      assert.equal(next.start, term.endExclusive);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT 1 FROM reservation WHERE membership_id=$1",
+            [next.id],
+          )
+        ).rowCount,
+        3,
+      );
+      const invoice = (
+        await http
+          .get(root + "/" + next.id + "/invoice")
+          .set("Authorization", student)
+          .expect(200)
+      ).body;
+      assert.equal(invoice.duePaise, 0);
+      assert.equal(invoice.receipts.length, 1);
+      await request(next.id);
+      const blocked = (await checkout(next.id, owner, offer).expect(200)).body
+        .order;
+      const hold = (
+        await admin.query(
+          "INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends) SELECT organization_id,branch_id,seat_id,actor,gen_random_uuid(),starts+interval '3 days',ends+interval '3 days' FROM reservation WHERE membership_id=$1 ORDER BY starts DESC LIMIT 1 RETURNING id",
+          [next.id],
+        )
+      ).rows[0];
+      assert.equal(
+        (
+          await checkout(next.id, student, {
+            order: blocked,
+            action: "capture",
+          }).expect(200)
+        ).body.state,
+        "review",
+      );
+      assert.equal((await history()).length, after.length);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT count(*)::int AS n FROM reservation WHERE seat_id=$1 AND status='reserved' AND starts>=(SELECT max(ends) FROM reservation WHERE membership_id=$2)",
+            [next.seatId, next.id],
+          )
+        ).rows[0].n,
+        0,
+      );
+      await checkout(next.id, owner, {
+        order: blocked,
+        action: "return",
+      }).expect(200);
+      await checkout(next.id, owner, offer).expect(409);
+      await admin.query(
+        "UPDATE reservation SET status='released' WHERE id=$1",
+        [hold.id],
+      );
+      const late = (await checkout(next.id, owner, offer).expect(200)).body
+        .order;
+      await checkout(next.id, student, { order: late, action: "delay" }).expect(
+        200,
+      );
+      await request(next.id, "withdrawn");
+      await admin.query(
+        "UPDATE sandbox_order SET decided_at=now()-interval '3 minutes' WHERE id=$1",
+        [late],
+      );
+      const renewalWorker = app.get(SandboxPayments);
+      assert.equal(await renewalWorker.reconcile(), 1);
+      assert.equal(await renewalWorker.reconcile(), 0);
+      assert.equal((await history())[0].renewalCheckout, "review");
+      assert.equal(
+        (
+          await checkout(next.id, student, {
+            order: late,
+            action: "reconcile",
+          }).expect(200)
+        ).body.state,
+        "review",
+      );
+      assert.equal((await history()).length, after.length);
+      await checkout(next.id, owner, { order: late, action: "return" }).expect(
+        200,
+      );
     },
   );
   await t.test(

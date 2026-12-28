@@ -438,6 +438,22 @@ class WorkspaceApi {
 
   bool get sandboxEnabled => demoEnabled;
 
+  Future<void> offerRenewal(
+    String branch,
+    String student,
+    String membership,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    await _dio.post<Map<String, dynamic>>(
+      'sandbox/branches/$branch/students/$student/memberships/$membership/checkout',
+      data: {'action': 'offerRenewal'},
+      options: options,
+      cancelToken: _cancel,
+    );
+  }
+
   Future<HallInvoice> checkout(
     String branch,
     String student,

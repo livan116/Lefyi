@@ -95,6 +95,21 @@ export class SandboxPayments {
       throw new BadRequestException();
     const { order, action } = body as Record<string, unknown>;
     const fields = Object.keys(body).sort().join(",");
+    if (fields === "action" && action === "offerRenewal") {
+      if (!key || !identifier.test(key)) throw new BadRequestException();
+      return this.db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
+        const [row] = await tx.$queryRaw<
+          { order: string | null }[]
+        >`SELECT offer_renewal(${branch}::uuid,${student}::uuid,${membership}::uuid,${key}::uuid,${trace}::uuid) AS "order"`;
+        if (!row.order) throw new ConflictException();
+        const [offer] = await tx.$queryRaw<
+          { order: string; state: string; amountPaise: number }[]
+        >`SELECT id AS "order",state,amount AS "amountPaise" FROM sandbox_order WHERE id=${row.order}::uuid`;
+        if (!offer) throw new ConflictException();
+        return offer;
+      });
+    }
     if (fields === "") {
       if (!key || !identifier.test(key)) throw new BadRequestException();
     } else if (
@@ -123,9 +138,15 @@ export class SandboxPayments {
           : null;
     const record = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
+      // Successful renewals move the order to the newly issued invoice.
+      const [destination] = order
+        ? await tx.$queryRaw<
+            { id: string }[]
+          >`SELECT o.membership_id AS id FROM sandbox_order o JOIN fixed_membership m ON m.id=o.renewal_source WHERE o.id=${order}::uuid AND m.id=${membership}::uuid AND m.student_id=${student}::uuid AND m.branch_id=${branch}::uuid AND o.state='captured'`
+        : [];
       const [row] = await tx.$queryRaw<
         { item: ProviderRecord | null }[]
-      >`SELECT sandbox_checkout(${branch}::uuid,${student}::uuid,${membership}::uuid,${order ? null : key}::uuid,${trace}::uuid,${order ?? null}::uuid,${outcome}::text) AS item`;
+      >`SELECT sandbox_checkout(${branch}::uuid,${student}::uuid,${destination?.id ?? membership}::uuid,${order ? null : key}::uuid,${trace}::uuid,${order ?? null}::uuid,${outcome}::text) AS item`;
       if (!row.item) throw new ConflictException();
       return row.item;
     });

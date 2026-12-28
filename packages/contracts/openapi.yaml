@@ -366,7 +366,7 @@ paths:
   /sandbox/branches/{branch}/students/{student}/memberships/{membership}/checkout:
     post:
       operationId: sandboxCheckout
-      description: Demo only. Send an empty object with an Idempotency-Key to open an order for the current invoice balance. Only the initiating owner or linked student can simulate an outcome. Either can reconcile. Reload the invoice for the ledger balance.
+      description: Demo only. Send an empty object with an Idempotency-Key for the current balance, or offerRenewal with a key as owner for a pending student request. Only the linked student can simulate an offered renewal payment. Either party may reconcile. Verified renewal creates and settles a new invoice atomically. Reload membership history for the result.
       parameters:
         - {name: branch, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: student, in: path, required: true, schema: {type: string, format: uuid}}
@@ -379,6 +379,11 @@ paths:
             schema:
               oneOf:
                 - {type: object, maxProperties: 0}
+                - type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action: {type: string, const: offerRenewal}
                 - type: object
                   additionalProperties: false
                   required: [order, action]
@@ -1128,6 +1133,7 @@ components:
         planVersion: {type: string}
         renews: {type: [string, 'null'], format: uuid, description: Previous membership when renewed}
         renewalRequest: {type: [string, 'null'], enum: [pending, withdrawn, declined, approved, null], description: Request status in history and upcoming renewals}
+        renewalCheckout: {type: [string, 'null'], enum: [pending, review, null], description: Unresolved payment for the next term in membership history}
         planName: {type: string}
         pricePaise: {type: integer, minimum: 0, maximum: 99999999}
         currency: {type: string, const: INR}
@@ -1254,6 +1260,7 @@ components:
                   state: {type: string, enum: [pending, captured, failed, review, returned]}
                   amountPaise: {type: integer, minimum: 1}
                   canSimulate: {type: boolean}
+                  renewal: {type: boolean, description: Payment for the next term rather than the current balance}
               paidPaise: {type: integer}
               duePaise: {type: integer}
               status: {type: string, enum: [unpaid, partial, paid]}

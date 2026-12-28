@@ -9,7 +9,20 @@ import 'package:material_ui/material_ui.dart';
 class AdmissionApi extends WorkspaceApi {
   AdmissionApi() : super('http://localhost/');
   final history = <Membership>[];
-  void seedRequest(String? state) {
+  @override
+  bool get sandboxEnabled => true;
+  @override
+  Future<void> offerRenewal(
+    String branch,
+    String student,
+    String membership,
+    String key,
+  ) async {
+    expect(membership, 'term');
+    seedRequest('pending', checkout: 'pending');
+  }
+
+  void seedRequest(String? state, {String? checkout}) {
     final start = DateTime.now().toUtc().add(const Duration(days: 5));
     history
       ..clear()
@@ -28,6 +41,8 @@ class AdmissionApi extends WorkspaceApi {
           'status': 'scheduled',
           'pricePaise': 49905,
           'renewalRequest': state,
+          'renewalCheckout': checkout,
+          'invoiceNumber': 'H-demo',
         }),
       );
   }
@@ -254,6 +269,25 @@ void main() {
       expect(find.text('Request renewal'), findsNothing);
     },
   );
+
+  testWidgets('owner offers renewal checkout without granting credit', (
+    tester,
+  ) async {
+    final api = await open(tester, 'owner');
+    api.seedRequest('pending');
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+    for (final label in ['Review student request', 'Offer test checkout']) {
+      final control = find.text(label);
+      await tester.ensureVisible(control);
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+    expect(api.history.single.renewalCheckout, 'pending');
+    expect(find.text('Open renewal payment'), findsOneWidget);
+    expect(find.text('Review student request'), findsNothing);
+  });
 
   testWidgets('student cannot grant a complimentary membership', (
     tester,

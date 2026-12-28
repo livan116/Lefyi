@@ -166,10 +166,11 @@ class TestCheckout {
     : id = data['id'] as String,
       state = data['state'] as String,
       amount = data['amountPaise'] as int,
+      renewal = data['renewal'] == true,
       canSimulate = data['canSimulate'] == true;
   final String id, state;
   final int amount;
-  final bool canSimulate;
+  final bool canSimulate, renewal;
 }
 
 class HallInvoice {
@@ -211,6 +212,7 @@ class Membership {
     : id = data['id'] as String,
       renews = data['renews'] as String?,
       renewalRequest = data['renewalRequest'] as String?,
+      renewalCheckout = data['renewalCheckout'] as String?,
       seat = data['seat'] as String,
       start = data['start'] as String,
       endExclusive = data['endExclusive'] as String,
@@ -225,6 +227,7 @@ class Membership {
   final bool floating;
   final String? renews;
   final String? renewalRequest;
+  final String? renewalCheckout;
   final String planName;
   final String? invoiceNumber;
   int get days =>

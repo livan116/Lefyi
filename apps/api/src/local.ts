@@ -429,4 +429,13 @@ export async function applySchema(admin: Client) {
       readFileSync("migrations/032_renewal_requests.sql", "utf8"),
     );
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.offer_renewal(uuid,uuid,uuid,uuid,uuid)') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/033_paid_renewal.sql", "utf8"));
+  }
 }
