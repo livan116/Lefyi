@@ -38,7 +38,7 @@ void main() {
       }, ticket: id);
       String? cursor;
       do {
-        final page = await api.tickets(branch, closed: true, after: cursor);
+        final page = await api.tickets(branch, status: 'closed', after: cursor);
         final ticket = page.items.where((t) => t.id == id).firstOrNull;
         if (ticket != null) {
           expect(ticket.status, 'closed');

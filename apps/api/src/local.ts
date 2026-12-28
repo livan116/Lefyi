@@ -447,4 +447,13 @@ export async function applySchema(admin: Client) {
   ) {
     await admin.query(readFileSync("migrations/034_tickets.sql", "utf8"));
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.ticket_photo') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/035_ticket_work.sql", "utf8"));
+  }
 }

@@ -10,7 +10,7 @@ paths:
       operationId: listTickets
       description: Oldest first. Active includes open, assigned and resolved tickets. Students see only their own linked reports.
       parameters:
-        - {in: query, name: status, schema: {type: string, enum: [active, closed], default: active}}
+        - {in: query, name: status, schema: {type: string, enum: [active, closed, maintenance, overdue], default: active}}
         - {in: query, name: after, schema: {type: string, format: uuid}}
       responses:
         '200':
@@ -53,6 +53,36 @@ paths:
         '403': {description: Student access required}
         '404': {description: Branch unavailable}
         '409': {description: No active profile or conflicting retry}
+  /me/branches/{branch}/tickets/{ticket}/photo:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {in: path, name: ticket, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: attachTicketPhoto
+      description: Reporting student only, while open. One scanned image per ticket. Up to 2 MiB and 16 million pixels.
+      requestBody:
+        required: true
+        content:
+          image/jpeg: {schema: {type: string, format: binary}}
+          image/png: {schema: {type: string, format: binary}}
+      responses:
+        '204': {description: Image stored or identical retry}
+        '400': {description: Invalid image}
+        '401': {description: Session required}
+        '403': {description: Reporter access and open ticket required}
+        '404': {description: Ticket unavailable}
+        '409': {description: Different image already attached or status changed}
+        '413': {description: Image too large}
+        '503': {description: Verification unavailable}
+    get:
+      operationId: viewTicketPhoto
+      responses:
+        '200':
+          description: Private sanitized image
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+        '401': {description: Session required}
+        '404': {description: Photo unavailable}
   /me/branches/{branch}/tickets/{ticket}/actions:
     post:
       operationId: changeTicket
@@ -70,9 +100,14 @@ paths:
               additionalProperties: false
               required: [action, version]
               properties:
-                action: {type: string, enum: [claim, release, resolve, confirm, reopen]}
+                action: {type: string, enum: [claim, start, release, resolve, confirm, reopen]}
+                urgent: {type: boolean}
                 version: {type: integer, minimum: 1}
                 resolution: {$ref: '#/components/schemas/TicketText'}
+              allOf:
+                - if: {properties: {action: {const: start}}}
+                  then: {required: [urgent]}
+                  else: {not: {required: [urgent]}}
               if: {properties: {action: {const: resolve}}}
               then: {required: [resolution]}
               else: {not: {required: [resolution]}}
@@ -1216,6 +1251,12 @@ components:
         mine: {type: boolean, description: Assigned to the current team member}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+        startedAt: {type: [string, 'null'], format: date-time}
+        dueAt: {type: string, format: date-time}
+        urgent: {type: boolean}
+        maintenance: {type: boolean}
+        overdue: {type: boolean}
+        hasPhoto: {type: boolean}
     ShiftPlan:
       type: object
       required: [id, name, opens, closes, days, pricePaise]

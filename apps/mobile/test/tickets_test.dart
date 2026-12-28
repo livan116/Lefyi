@@ -11,15 +11,17 @@ class TicketApi extends WorkspaceApi {
   @override
   Future<TicketPage> tickets(
     String branch, {
-    required bool closed,
+    required String status,
     String? after,
   }) async => TicketPage({
     'count': 1,
     'items': [
       {
         'id': 'issue',
-        'status': 'open',
-        'mine': false,
+        'status': status == 'maintenance' ? 'assigned' : 'open',
+        'overdue': status == 'maintenance',
+        'dueAt': '2026-12-29T00:00:00Z',
+        'mine': status == 'maintenance',
         'version': 1,
         'category': 'wifi',
         'detail': 'Router offline',
@@ -70,6 +72,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('assigned maintenance can start urgent work', (tester) async {
+    final api = await open(tester, 'staff');
+    await tap(tester, 'Maintenance');
+    expect(find.textContaining('Overdue ·'), findsOneWidget);
+    await tap(tester, 'Start work');
+    await tap(tester, 'Urgent');
+    await tap(tester, 'Start work');
+    expect(api.submission, {'action': 'start', 'urgent': true, 'version': 1});
+  });
   testWidgets('student validates and submits a private service report', (
     tester,
   ) async {

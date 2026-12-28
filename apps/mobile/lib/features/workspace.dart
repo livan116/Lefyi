@@ -748,18 +748,40 @@ class WorkspaceApi {
     return CollectionReport(response.data!);
   }
 
+  Future<Uint8List> ticketPhoto(String branch, String id) async {
+    final result = await _dio.get<List<int>>(
+      'me/branches/$branch/tickets/$id/photo',
+      options: _options..responseType = ResponseType.bytes,
+      cancelToken: _cancel,
+    );
+    return Uint8List.fromList(result.data!);
+  }
+
+  Future<void> attachPhoto(
+    String branch,
+    String id,
+    Uint8List bytes,
+    String mime,
+  ) async {
+    await _dio.put<void>(
+      'me/branches/$branch/tickets/$id/photo',
+      data: bytes,
+      options: _options
+        ..contentType = mime
+        ..receiveTimeout = const Duration(seconds: 25),
+      cancelToken: _cancel,
+    );
+  }
+
   Future<TicketPage> tickets(
     String branch, {
-    required bool closed,
+    required String status,
     String? after,
   }) async {
     final result = await _dio.get<Map<String, dynamic>>(
       'me/branches/$branch/tickets',
       options: _options,
-      queryParameters: {
-        'status': closed ? 'closed' : 'active',
-        'after': ?after,
-      },
+      queryParameters: {'status': status, 'after': ?after},
       cancelToken: _cancel,
     );
     return TicketPage(result.data!);

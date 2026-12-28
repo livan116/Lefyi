@@ -17,6 +17,11 @@ class ServiceTicket {
       status = data['status'] as String,
       version = data['version'] as int,
       mine = data['mine'] as bool,
+      urgent = data['urgent'] == true,
+      started = data['startedAt'] != null,
+      overdue = data['overdue'] == true,
+      hasPhoto = data['hasPhoto'] == true,
+      due = DateTime.tryParse(data['dueAt'] as String? ?? ''),
       resolution = data['resolution'] as String?,
       created = DateTime.parse(data['createdAt'] as String);
   final String id, detail, category, status;
@@ -24,6 +29,8 @@ class ServiceTicket {
   final DateTime created;
   final int version;
   final bool mine;
+  final bool urgent, started, overdue, hasPhoto;
+  final DateTime? due;
 }
 
 class TicketPage {

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -15,7 +16,8 @@ class TicketsPage extends ConsumerStatefulWidget {
 }
 
 class _TicketsState extends ConsumerState<TicketsPage> {
-  bool closed = false, busy = false;
+  String queue = 'active';
+  bool busy = false;
   bool get student => widget.branch.role == 'student';
   TicketPage? page;
   String? error;
@@ -34,7 +36,7 @@ class _TicketsState extends ConsumerState<TicketsPage> {
   }
 
   Future<void> load({
-    bool? archive,
+    String? archive,
     String? next,
     bool back = false,
     bool reset = false,
@@ -43,7 +45,7 @@ class _TicketsState extends ConsumerState<TicketsPage> {
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {
       if (archive != null || reset) {
-        closed = archive ?? closed;
+        queue = archive ?? queue;
         cursors.length = 1;
       }
       if (next != null) cursors.add(next);
@@ -55,7 +57,7 @@ class _TicketsState extends ConsumerState<TicketsPage> {
     try {
       page = await ref
           .read(apiProvider)
-          .tickets(widget.branch.id, closed: closed, after: cursors.last);
+          .tickets(widget.branch.id, status: queue, after: cursors.last);
     } on DioException catch (e) {
       error = [401, 403, 404].contains(e.response?.statusCode)
           ? 'Check your account and branch access.'
@@ -71,19 +73,122 @@ class _TicketsState extends ConsumerState<TicketsPage> {
       barrierDismissible: false,
       builder: (_) => _TicketDialog(widget.branch, action, item),
     );
-    if (changed == true) await load(archive: action == 'confirm');
+    if (changed == true) {
+      await load(archive: action == 'confirm' ? 'closed' : 'active');
+    }
+  }
+
+  Future<void> photo(ServiceTicket t) async {
+    if (busy) return;
+    setState(() => busy = true);
+    var reload = false;
+    try {
+      final api = ref.read(apiProvider);
+      if (t.hasPhoto) {
+        final image = await api.ticketPhoto(widget.branch.id, t.id);
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Ticket photo'),
+            content: InteractiveViewer(
+              child: Image.memory(image, semanticLabel: 'Reported issue'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        final files = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['jpeg', 'jpg', 'png'],
+        );
+        if (!mounted || files.isEmpty) return;
+        final file = files.single;
+        final length = await file.length();
+        if (length == null || length > 2097152) {
+          throw const FormatException();
+        }
+        final bytes = await file.readAsBytes();
+        if (bytes.length < 10 || bytes.length > 2097152) {
+          throw const FormatException();
+        }
+        if (!mounted) return;
+        final consent = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            scrollable: true,
+            title: const Text('Share with branch staff?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Attach one photo. Avoid faces and personal details. The photo cannot be replaced.',
+                ),
+                Image.memory(
+                  bytes,
+                  height: 160,
+                  cacheWidth: 480,
+                  errorBuilder: (_, _, _) => const Text('Preview unavailable'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Attach photo'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || consent != true) return;
+        await api.attachPhoto(
+          widget.branch.id,
+          t.id,
+          bytes,
+          bytes.first == 137 ? 'image/png' : 'image/jpeg',
+        );
+        reload = true;
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final code = e is DioException ? e.response?.statusCode : null;
+      final message = e is FormatException || code == 400 || code == 413
+          ? 'Choose a JPEG or PNG up to 2 MiB and 16 megapixels.'
+          : code == 503
+          ? 'Photo verification unavailable. Please retry later.'
+          : 'Unable to confirm photo. Refresh the ticket before retrying.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    if (mounted && reload) await load();
   }
 
   Widget card(ServiceTicket t) {
     final theme = Theme.of(context);
     final label = switch (t.status) {
-      'assigned' => t.mine ? 'Assigned to you' : 'In progress',
+      'assigned' =>
+        t.started
+            ? 'In progress'
+            : t.mine
+            ? 'Assigned to you'
+            : 'Assigned',
       'resolved' => 'Awaiting confirmation',
       'closed' => 'Closed',
       _ => 'Open',
     };
     Widget button(String action) => TextButton(
-      onPressed: () => act(action, t),
+      onPressed: busy ? null : () => act(action, t),
       child: Text(_labels[action]!),
     );
     return Card(
@@ -102,6 +207,19 @@ class _TicketsState extends ConsumerState<TicketsPage> {
             ),
             const SizedBox(height: 8),
             Text(t.detail),
+            if (t.due != null && ['open', 'assigned'].contains(t.status))
+              Text(
+                '${t.urgent ? "Urgent · " : ""}${t.overdue ? "Overdue" : "Target"} · ${visitTime(t.due!)} IST',
+                style: TextStyle(
+                  color: t.overdue ? theme.colorScheme.error : null,
+                ),
+              ),
+            if (t.hasPhoto || (student && t.status == 'open'))
+              TextButton.icon(
+                onPressed: busy ? null : () => photo(t),
+                icon: const Icon(Icons.photo_outlined),
+                label: Text(t.hasPhoto ? 'View photo' : 'Add photo'),
+              ),
             if (t.resolution != null) ...[
               const Divider(),
               Text('Resolution', style: theme.textTheme.labelLarge),
@@ -116,6 +234,7 @@ class _TicketsState extends ConsumerState<TicketsPage> {
                 ],
                 if (!student && t.status == 'open') button('claim'),
                 if (!student && t.status == 'assigned') ...[
+                  if (t.mine && !t.started) button('start'),
                   if (t.mine) button('resolve'),
                   if (t.mine ||
                       ['owner', 'manager'].contains(widget.branch.role))
@@ -167,10 +286,16 @@ class _TicketsState extends ConsumerState<TicketsPage> {
             Wrap(
               spacing: 8,
               children: [
-                for (final archive in [false, true])
+                for (final archive in [
+                  'active',
+                  if (!student) ...['maintenance', 'overdue'],
+                  'closed',
+                ])
                   ChoiceChip(
-                    label: Text(archive ? 'Closed' : 'Active'),
-                    selected: closed == archive,
+                    label: Text(
+                      archive[0].toUpperCase() + archive.substring(1),
+                    ),
+                    selected: queue == archive,
                     onSelected: busy ? null : (_) => load(archive: archive),
                   ),
               ],
@@ -191,9 +316,7 @@ class _TicketsState extends ConsumerState<TicketsPage> {
                   child: Text('No tickets here.'),
                 )
               else
-                Text(
-                  '${data.count} ${closed ? "closed" : "active"} · Page ${cursors.length}',
-                ),
+                Text('${data.count} $queue · Page ${cursors.length}'),
               for (final ticket in data.items) card(ticket),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
@@ -219,6 +342,7 @@ class _TicketsState extends ConsumerState<TicketsPage> {
 }
 
 const _labels = {
+  'start': 'Start work',
   'create': 'Submit report',
   'claim': 'Claim ticket',
   'release': 'Release ticket',
@@ -227,6 +351,7 @@ const _labels = {
   'reopen': 'Reopen ticket',
 };
 const _help = {
+  'start': 'The resolution target starts when the student reports the issue. Standard tickets have 24 hours. Urgent tickets have 4 hours.',
   'create':
       'Include the location. Avoid names, phone numbers and payment details.',
   'claim': 'You will be responsible for this ticket.',
@@ -250,6 +375,7 @@ class _DialogState extends ConsumerState<_TicketDialog> {
   final detail = TextEditingController();
   String? category, error;
   bool busy = false, stale = false;
+  bool urgent = false;
   String nonce = const Uuid().v4();
   bool get create => widget.action == 'create';
   bool get needsText => create || widget.action == 'resolve';
@@ -287,6 +413,7 @@ class _DialogState extends ConsumerState<_TicketDialog> {
                 : {
                     'action': widget.action,
                     'version': widget.item!.version,
+                    if (widget.action == 'start') 'urgent': urgent,
                     if (needsText) 'resolution': message,
                   },
             ticket: widget.item?.id,
@@ -315,6 +442,18 @@ class _DialogState extends ConsumerState<_TicketDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(_help[widget.action]!),
+          if (widget.action == 'start')
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Urgent'),
+              value: urgent,
+              onChanged: busy || stale
+                  ? null
+                  : (value) => setState(() {
+                      urgent = value;
+                      nonce = const Uuid().v4();
+                    }),
+            ),
           if (create)
             DropdownButtonFormField<String>(
               decoration: const InputDecoration(labelText: 'Category'),

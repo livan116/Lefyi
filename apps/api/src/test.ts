@@ -10,6 +10,8 @@ import request from "supertest";
 import { local, applySchema } from "./local";
 import { SandboxPayments } from "./sandbox-payments";
 import { Students } from "./students";
+import { Tickets } from "./tickets";
+import sharp from "sharp";
 import { DemoIdentity, ManagedIdentity } from "./identity";
 
 test("demo fails closed and managed tokens require a signature", async () => {
@@ -205,6 +207,88 @@ test("isolated directory and persistent preference", async (t) => {
       assert.equal(last.items.length, 1);
       assert.equal(last.next, null);
       assert.equal(last.items[0].detail, "Router 25");
+      const work = first.items[0].id;
+      const photoUrl = url() + "/" + work + "/photo";
+      const bytes = await sharp({
+        create: { width: 12, height: 12, channels: 3, background: "red" },
+      })
+        .png()
+        .toBuffer();
+      await http
+        .put(photoUrl)
+        .set("Authorization", staff)
+        .set("Content-Type", "image/png")
+        .send(bytes)
+        .expect(403);
+      await http
+        .put(photoUrl)
+        .set("Authorization", student)
+        .set("Content-Type", "image/jpeg")
+        .send(bytes)
+        .expect(400);
+      const upload = { bytes, mime: "image/png" };
+      await assert.rejects(
+        new Tickets(store.db, async () => {
+          throw Error("scanner unavailable");
+        }).photo("demo:student", branch, work, upload),
+        /Service Unavailable/i,
+      );
+      await http.get(photoUrl).set("Authorization", owner).expect(404);
+      const photos = new Tickets(store.db, async (input) => {
+        assert.deepEqual(input, bytes);
+      });
+      await photos.photo("demo:student", branch, work, upload);
+      await photos.photo("demo:student", branch, work, upload);
+      await http
+        .get(photoUrl.replace(branch, lake))
+        .set("Authorization", owner)
+        .expect(404);
+      const jpeg = await http
+        .get(photoUrl)
+        .set("Authorization", staff)
+        .expect(200)
+        .expect("Content-Type", "image/jpeg")
+        .expect("Cache-Control", "no-store");
+      assert.equal((await sharp(jpeg.body).metadata()).format, "jpeg");
+      const action = (token: string, body: object, nonce = randomUUID()) =>
+        http
+          .post(url() + "/" + work + "/actions")
+          .set("Authorization", token)
+          .set("Idempotency-Key", nonce)
+          .send(body);
+      await action(staff, { action: "claim", version: 1 }).expect(200);
+      const start = { action: "start", urgent: true, version: 2 };
+      await action(owner, start).expect(409);
+      const startKey = randomUUID();
+      await action(staff, start, startKey).expect(200);
+      await action(staff, start, startKey).expect(200);
+      await admin.query(
+        "UPDATE service_ticket SET created_at=now()-interval '5 hours' WHERE id=$1",
+        [work],
+      );
+      const overdue = (await list(owner, { status: "overdue" }).expect(200))
+        .body;
+      assert.equal(overdue.count, 1);
+      assert.equal(overdue.items[0].hasPhoto, true);
+      assert.equal(overdue.items[0].urgent, true);
+      assert.ok(overdue.items[0].startedAt);
+      assert.equal(
+        (await list(owner, { status: "maintenance" }).expect(200)).body.count,
+        26,
+      );
+      await action(staff, {
+        action: "resolve",
+        version: 3,
+        resolution: "Restored connection",
+      }).expect(200);
+      assert.equal(
+        (await list(owner, { status: "maintenance" }).expect(200)).body.count,
+        25,
+      );
+      assert.equal(
+        (await list(owner, { status: "overdue" }).expect(200)).body.count,
+        0,
+      );
     },
   );
   await t.test(
@@ -2786,6 +2870,7 @@ test("isolated directory and persistent preference", async (t) => {
           "renewal_request",
           "service_ticket",
           "ticket_activity",
+          "ticket_photo",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

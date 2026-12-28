@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaClient, Prisma } from "@prisma/client";
+import { cleanPhoto, scanPhoto } from "./ticket-photo";
 
 type Scope = { role: string };
 const categories = [
@@ -21,7 +22,46 @@ const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export class Tickets {
-  constructor(private db: PrismaClient) {}
+  constructor(
+    private db: PrismaClient,
+    private scan = scanPhoto,
+  ) {}
+  async photo(
+    actor: string,
+    branch: string,
+    id: string,
+    upload?: { bytes: Buffer; mime: string },
+  ) {
+    const check = () =>
+      this.run(actor, branch, async (tx, scope) => {
+        const [item] = await tx.$queryRaw<
+          { status: string }[]
+        >`SELECT status FROM service_ticket WHERE id=${id}::uuid AND branch_id=${branch}::uuid`;
+        if (!item) throw new NotFoundException();
+        if (upload && (scope.role !== "student" || item.status !== "open"))
+          throw new ForbiddenException();
+        if (!upload) {
+          const [photo] = await tx.$queryRaw<
+            { image: Uint8Array }[]
+          >`SELECT image FROM ticket_photo WHERE ticket_id=${id}::uuid`;
+          if (!photo) throw new NotFoundException();
+          return Buffer.from(photo.image);
+        }
+      });
+    const existing = await check();
+    if (!upload) return existing!;
+    const image = await cleanPhoto(upload.bytes, upload.mime, this.scan);
+    return this.run(actor, branch, async (tx) => {
+      const count =
+        await tx.$executeRaw`INSERT INTO ticket_photo(ticket_id,image) SELECT id,${image} FROM service_ticket WHERE id=${id}::uuid AND branch_id=${branch}::uuid AND status='open' ON CONFLICT DO NOTHING`;
+      if (!count) {
+        const [same] =
+          (await tx.$queryRaw`SELECT 1 FROM ticket_photo WHERE ticket_id=${id}::uuid AND image=${image}`) as unknown[];
+        if (!same) throw new ConflictException();
+      }
+      return image;
+    });
+  }
   private run<T>(
     actor: string,
     branch: string,
@@ -41,7 +81,7 @@ export class Tickets {
     if (
       Object.keys(query).some((k) => !["status", "after"].includes(k)) ||
       typeof status !== "string" ||
-      !["active", "closed"].includes(status) ||
+      !["active", "closed", "maintenance", "overdue"].includes(status) ||
       (after !== undefined && (typeof after !== "string" || !uuid.test(after)))
     )
       throw new BadRequestException();
@@ -50,9 +90,12 @@ export class Tickets {
         { valid: boolean; count: number; items: { id: string }[] }[]
       >`
      WITH anchor AS (SELECT created_at,id FROM service_ticket WHERE branch_id=${branch}::uuid AND id=${after ?? null}::uuid),
-     queue AS NOT MATERIALIZED (SELECT * FROM service_ticket WHERE branch_id=${branch}::uuid AND (status='closed')=${status === "closed"}::boolean),
+     scoped AS NOT MATERIALIZED (SELECT *,created_at+CASE WHEN urgent THEN interval '4 hours' ELSE interval '24 hours' END AS deadline FROM service_ticket WHERE branch_id=${branch}::uuid),
+     queue AS NOT MATERIALIZED (SELECT * FROM scoped WHERE CASE ${status}::text WHEN 'closed' THEN status='closed' WHEN 'maintenance' THEN maintenance AND status IN ('open','assigned') WHEN 'overdue' THEN status IN ('open','assigned') AND deadline<now() ELSE status<>'closed' END),
      page AS (
        SELECT id,category,detail,status,resolution,version,created_at AS "createdAt",updated_at AS "updatedAt",
+       urgent,maintenance,started_at AS "startedAt",deadline AS "dueAt",status IN ('open','assigned') AND deadline<now() AS overdue,
+       EXISTS(SELECT FROM ticket_photo WHERE ticket_id=queue.id) AS "hasPhoto",
        coalesce(assignee=${actor} AND ${scope.role !== "student"}::boolean,false) AS mine
        FROM queue WHERE ${after ?? null}::uuid IS NULL OR (created_at,id)>(SELECT created_at,id FROM anchor)
        ORDER BY created_at,id LIMIT 26
@@ -99,11 +142,16 @@ export class Tickets {
         throw new BadRequestException();
     } else if (
       typeof action !== "string" ||
-      !["claim", "release", "resolve", "confirm", "reopen"].includes(action) ||
+      !["claim", "release", "resolve", "confirm", "reopen", "start"].includes(
+        action,
+      ) ||
+      (action === "start" && typeof input.urgent !== "boolean") ||
       fields !==
-        (action === "resolve"
-          ? "action,resolution,version"
-          : "action,version") ||
+        (action === "start"
+          ? "action,urgent,version"
+          : action === "resolve"
+            ? "action,resolution,version"
+            : "action,version") ||
       typeof version !== "number" ||
       !Number.isInteger(version) ||
       version < 1 ||
@@ -124,6 +172,13 @@ export class Tickets {
         ["create", "confirm", "reopen"].includes(String(action))
       )
         throw new ForbiddenException();
+      if (action === "start") {
+        const [started] = await tx.$queryRaw<
+          { id: string | null }[]
+        >`SELECT start_ticket(${branch}::uuid,${target}::uuid,${key}::uuid,${version}::int,${input.urgent}::boolean) AS id`;
+        if (!started.id) throw new ConflictException();
+        return { id: started.id };
+      }
       const [row] = await tx.$queryRaw<
         { id: string | null }[]
       >`SELECT change_ticket(${branch}::uuid,${target}::uuid,${key}::uuid,${action}::text,${version}::int,${category}::text,${message}::text) AS id`;

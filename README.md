@@ -99,6 +99,12 @@ As Staff, Manager or Owner in the same branch, open **Service tickets**. The act
 
 Return as the reporting student and refresh. Choose **Confirm fix** to move the report to Closed, or **Reopen ticket** to request another review. If two people act on the same version, refresh to see the winning change.
 
+### Triage maintenance and attach a photo
+
+The Maintenance filter automatically includes open and assigned AC, Wi-Fi, charging, water, washroom and furniture reports. Resolution removes the report from this queue. Reopening restores it. This filter never changes seat availability. After claiming a ticket, choose **Start work** and select priority. The pilot uses a 24-hour resolution target for standard reports and 4 hours for urgent ones, measured from submission. **Overdue** shows unresolved reports past that target.
+
+As a student, select **Add photo** on an open report. Choose one JPEG or PNG of at most 2 MiB and 16 million pixels. Use synthetic images in the demo. The API quarantines uploads for Windows Defender or ClamAV scanning, then re-encodes to JPEG with a maximum edge of 1280 pixels. The Linux host needs clamscan with current definitions. Failed scans block storage. The authenticated photo endpoint checks access on every read. Photos are stored in the private PostgreSQL demo database and included in backups.
+
 ### Check student profiles
 
 Use only fictional data. In Central, choose Staff → Students → Add student. Enter a branch-specific code and a name. The optional Indian mobile number is unverified and does not link a login. Reopen the row to edit or archive it. Select Archived to restore a profile. The search field accepts names or codes and returns 25 students at a time. Submit with the search icon or keyboard. Students with upcoming or active sessions cannot be archived.

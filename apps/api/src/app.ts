@@ -96,6 +96,45 @@ class DirectoryController {
       { body, request: res.get("X-Request-Id")! },
     );
   }
+  @Put("branches/:id/tickets/:ticket/photo")
+  @HttpCode(204)
+  async attach(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Param("ticket", uuid) ticket: string,
+    @Req() req: Request,
+  ) {
+    const actor = await this.auth.verify(bearer(header));
+    const mime = req.headers["content-type"] ?? "";
+    if (!["image/jpeg", "image/png"].includes(mime))
+      throw new BadRequestException();
+    const parts: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 2097152) throw new HttpException("Too large", 413);
+      parts.push(chunk);
+    }
+    await this.tickets.photo(actor, id, ticket, {
+      bytes: Buffer.concat(parts),
+      mime,
+    });
+  }
+  @Get("branches/:id/tickets/:ticket/photo")
+  async photo(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Param("ticket", uuid) ticket: string,
+  ) {
+    return new StreamableFile(
+      await this.tickets.photo(
+        await this.auth.verify(bearer(header)),
+        id,
+        ticket,
+      ),
+      { type: "image/jpeg", disposition: 'inline; filename="ticket.jpg"' },
+    );
+  }
   @Get("branches/:id/tickets")
   async queue(
     @Headers("authorization") header: string,
