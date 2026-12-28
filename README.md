@@ -79,6 +79,10 @@ The owner and reception home screen displays a timestamped branch snapshot. Rese
 
 The owner breakdown separates gross cash received, cash returned, net cash, manually matched UPI and simulated online credits. Each entry counts on its posting day in branch time, including refunds for earlier payments. Pending transfers and payments held for review do not count. These are collection figures, not recognized revenue.
 
+### Compare branches
+
+As Owner, select **Compare branches** on the dashboard. The server returns only branches in the current organization where you have active owner access. Select the branches to combine or choose **Include all**. Net collections include cash and matched UPI after returns. Simulated payments are excluded. Each branch uses its local day. Reserved now is a current count against configured seats, separate from physical attendance. Active students appear per branch so a shared member is never presented as two unique students across the organization.
+
 ### Find unpaid invoices
 
 As Owner, open **View outstanding invoices** below the branch balance. The list includes unpaid and partially paid invoices, including future memberships. It shows up to 25 entries per page in order of first service date. The count and total cover all pages. Select an entry to review its current balance, receipts and payment history. Returning refreshes the list from the first page. A refund can put a previously settled invoice back on the list. An outstanding balance alone does not establish that payment is overdue.

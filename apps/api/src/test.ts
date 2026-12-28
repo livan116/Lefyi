@@ -782,6 +782,25 @@ test("isolated directory and persistent preference", async (t) => {
       await dashboard(student).expect(404);
       await dashboard(staff, lake).expect(404);
       await dashboard(owner, other.id).expect(404);
+      const compare = (token: string, id = branches[0].id) =>
+        http.get(path + "/" + id + "/comparison").set("Authorization", token);
+      await compare(staff).expect(404);
+      await compare(student).expect(404);
+      await compare(owner, other.id).expect(404);
+      const comparison = await compare(owner)
+        .expect(200)
+        .expect("Cache-Control", "no-store");
+      assert.deepEqual(
+        comparison.body.map((branch: { branchId: string }) => branch.branchId),
+        [branches[0].id, lake],
+      );
+      assert.equal(comparison.body[0].present, 1);
+      assert.equal(comparison.body[1].present, 0);
+      assert.deepEqual(
+        comparison.body[0].finances,
+        (await dashboard(owner).expect(200)).body.finances,
+      );
+      assert.doesNotMatch(comparison.text, /demo:|principal|phone/);
       const snapshot = (await dashboard(staff).expect(200)).body;
       assert.deepEqual(
         { ...snapshot, updated: undefined },

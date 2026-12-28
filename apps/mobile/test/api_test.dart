@@ -332,6 +332,15 @@ void main() {
       pdf,
     );
     final metrics = await api.dashboard(id);
+    final comparison = await api.compareBranches(id);
+    expect(
+      comparison.map((row) => row.name),
+      containsAll(['Central', 'Test Annex']),
+    );
+    expect(
+      comparison.singleWhere((row) => row.id == id).summary.outstanding,
+      metrics.outstanding,
+    );
     expect(metrics.outstanding, greaterThanOrEqualTo(40000));
     final dues = await api.dues(id);
     expect(dues.total, metrics.outstanding);

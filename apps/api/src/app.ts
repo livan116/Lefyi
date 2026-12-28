@@ -206,6 +206,13 @@ class DirectoryController {
       request: res.get("X-Request-Id")!,
     });
   }
+  @Get("branches/:id/comparison")
+  async comparison(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+  ) {
+    return this.store.comparison(await this.auth.verify(bearer(header)), id);
+  }
   @Get("branches/:id/dashboard")
   async dashboard(
     @Headers("authorization") header: string,

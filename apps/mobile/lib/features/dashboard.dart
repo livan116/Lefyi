@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'workspace.dart';
 import 'report_page.dart';
+import 'comparison.dart';
 import 'dues.dart';
 import 'renewals.dart';
 import 'student.dart' show hallPrice;
@@ -199,6 +200,16 @@ class Dashboard extends ConsumerWidget {
                       );
                       if (context.mounted) ref.invalidate(provider);
                     },
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.compare_arrows),
+                    label: const Text('Compare branches'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => ComparisonPage(branch),
+                      ),
+                    ),
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.calendar_month),

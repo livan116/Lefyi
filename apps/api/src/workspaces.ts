@@ -4,7 +4,7 @@ import {
   ConflictException,
 } from "@nestjs/common";
 import type { Hours } from "./hours";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 type Workspace = {
@@ -71,10 +71,26 @@ export class Workspaces {
     });
   }
   async dashboard(principal: string, id: string) {
+    const [result] = await this.summaries(principal, id, false);
+    const { branchId: _, name: __, zone: ___, finances, ...metrics } = result;
+    return finances ? { ...metrics, finances } : metrics;
+  }
+  comparison(principal: string, id: string) {
+    return this.summaries(principal, id, true);
+  }
+  private async summaries(principal: string, id: string, compare: boolean) {
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${principal},true)`;
-      const [result] = await tx.$queryRaw<
+      const filter = compare
+        ? Prisma.sql`a.role='owner' AND b.organization_id IN (
+        SELECT organization_id FROM branch_access WHERE branch_id=${id}::uuid AND principal=${principal} AND role='owner' AND revoked_at IS NULL
+      )`
+        : Prisma.sql`b.id=${id}::uuid AND a.role IN ('owner','manager','staff')`;
+      const rows = await tx.$queryRaw<
         {
+          branchId: string;
+          name: string;
+          zone: string;
           updated: string;
           seats: number;
           reserved: number;
@@ -90,7 +106,7 @@ export class Workspaces {
           active: number;
         }[]
       >`
-        SELECT to_char(statement_timestamp() AT TIME ZONE b.zone,'YYYY-MM-DD HH24:MI') AS updated,
+        SELECT b.id AS "branchId",b.name,b.zone,to_char(statement_timestamp() AT TIME ZONE b.zone,'YYYY-MM-DD HH24:MI') AS updated,
          CASE WHEN a.role='owner' THEN (
           SELECT jsonb_build_object(
             'cashTodayPaise',coalesce(sum(p.today),0),
@@ -118,10 +134,9 @@ export class Workspaces {
           AND (first_day+opens) AT TIME ZONE zone<=statement_timestamp()
           AND (end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone>statement_timestamp()) AS active
         FROM branch b JOIN branch_access a ON a.organization_id=b.organization_id AND a.branch_id=b.id
-        WHERE b.id=${id}::uuid AND a.principal=${principal} AND a.revoked_at IS NULL AND a.role IN ('owner','manager','staff')`;
-      if (!result) throw new NotFoundException();
-      const { finances, ...metrics } = result;
-      return finances ? { ...metrics, finances } : metrics;
+        WHERE a.principal=${principal} AND a.revoked_at IS NULL AND ${filter} ORDER BY b.name,b.id`;
+      if (!rows.length) throw new NotFoundException();
+      return rows;
     });
   }
   async directory(principal: string, select?: string) {

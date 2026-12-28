@@ -439,6 +439,29 @@ paths:
         '400': {description: Invalid dates or period}
         '401': {description: Invalid session}
         '404': {description: Branch unavailable to this owner}
+  /me/branches/{id}/comparison:
+    get:
+      operationId: compareOwnerBranches
+      description: One snapshot of branches in the selected organization where the caller currently has owner access. Today is evaluated in each branch time zone.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized branches ordered by name and ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - {$ref: '#/paths/~1me~1branches~1%7Bid%7D~1dashboard/get/responses/200/content/application~1json/schema'}
+                    - type: object
+                      required: [branchId, name, zone, finances]
+                      properties:
+                        branchId: {type: string, format: uuid}
+                        name: {type: string}
+                        zone: {type: string}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{id}/dashboard:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}

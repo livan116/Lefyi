@@ -80,6 +80,13 @@ class DailyCash {
   final String? decision;
 }
 
+typedef BranchRow = ({
+  String id,
+  String name,
+  String zone,
+  BranchSummary summary,
+});
+
 class BranchSummary {
   BranchSummary(Map<String, dynamic> data)
     : updated = data['updated'] as String,
@@ -907,6 +914,25 @@ class WorkspaceApi {
       queryParameters: {'after': ?after},
     );
     return Dues(r.data!);
+  }
+
+  Future<List<BranchRow>> compareBranches(String branch) async {
+    final result = await _dio.get<List<dynamic>>(
+      'me/branches/$branch/comparison',
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return result.data!
+        .cast<Map<String, dynamic>>()
+        .map(
+          (row) => (
+            id: row['branchId'] as String,
+            name: row['name'] as String,
+            zone: row['zone'] as String,
+            summary: BranchSummary(row),
+          ),
+        )
+        .toList();
   }
 
   Future<BranchSummary> dashboard(String branch) async {
