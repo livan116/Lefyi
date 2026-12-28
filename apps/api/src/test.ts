@@ -1614,6 +1614,28 @@ test("isolated directory and persistent preference", async (t) => {
         allowCredit: false,
       }).expect(409);
       await renew(owner, terms[1].id).expect(409);
+      const expiring = (
+        actor: string,
+        query: object = { days: 180 },
+        scope = branch,
+      ) =>
+        http
+          .get(path + "/" + scope + "/students/expiring")
+          .set("Authorization", actor)
+          .query(query);
+      await expiring(staff).expect(403);
+      await expiring(student).expect(403);
+      await expiring(owner, {}, lake).expect(404);
+      await expiring(owner, { days: 8 }).expect(400);
+      await expiring(owner, { after: randomUUID() }).expect(404);
+      const before = await expiring(owner)
+        .expect(200)
+        .expect("Cache-Control", "no-store");
+      assert.doesNotMatch(before.text, /phone|principal|demo:/);
+      assert.ok(before.text.includes(original.id));
+      assert.ok(
+        !(await expiring(owner, {}).expect(200)).text.includes(original.id),
+      );
       const key = randomUUID();
       const [a, b] = await Promise.all([
         renew(owner, original.id, key).expect(201),
@@ -1621,6 +1643,16 @@ test("isolated directory and persistent preference", async (t) => {
       ]);
       assert.deepEqual(a.body, b.body);
       assert.equal(a.body.renews, original.id);
+      const upcoming = (await expiring(owner).expect(200)).body.items.map(
+        (i: { membership: { id: string } }) => i.membership.id,
+      );
+      assert.ok(!upcoming.includes(original.id));
+      assert.ok(upcoming.includes(a.body.id));
+      assert.ok(
+        (
+          await expiring(owner, { days: 180, after: original.id }).expect(200)
+        ).text.includes(a.body.id),
+      );
       assert.equal(a.body.start, original.finish);
       assert.equal(a.body.seatId, original.seat_id);
       assert.equal(a.body.pricePaise, 49905);

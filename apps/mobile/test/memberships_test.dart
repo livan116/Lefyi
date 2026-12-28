@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefyi/features/memberships.dart';
+import 'package:lefyi/features/renewals.dart';
 import 'package:lefyi/features/student.dart';
 import 'package:lefyi/features/workspace.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,43 @@ import 'package:material_ui/material_ui.dart';
 class AdmissionApi extends WorkspaceApi {
   AdmissionApi() : super('http://localhost/');
   final history = <Membership>[];
+  int loads = 0;
+  @override
+  Future<RenewalPage> expiring(String branch, int days, {String? after}) async {
+    loads++;
+    if (days == 7 || after != null) {
+      return (
+        items: <({Student student, Membership membership})>[],
+        next: null,
+      );
+    }
+    return (
+      items: [
+        (
+          student: Student({
+            'id': 's',
+            'name': 'Asha',
+            'code': 'R1',
+            'version': 1,
+            'archived': false,
+          }),
+          membership: Membership({
+            'id': 'term',
+            'seat': 'A1',
+            'start': '2028-02-23',
+            'endExclusive': '2028-03-01',
+            'opens': '20:00',
+            'closes': '06:00',
+            'zone': 'Asia/Kolkata',
+            'status': 'scheduled',
+            'pricePaise': 0,
+          }),
+        ),
+      ],
+      next: 'term',
+    );
+  }
+
   @override
   Future<Membership> renew(
     Branch branch,
@@ -91,7 +129,11 @@ class AdmissionApi extends WorkspaceApi {
 }
 
 void main() {
-  Future<AdmissionApi> open(WidgetTester tester, String role) async {
+  Future<AdmissionApi> open(
+    WidgetTester tester,
+    String role, {
+    bool renewals = false,
+  }) async {
     final api = AdmissionApi();
     addTearDown(api.dispose);
     final branch = Branch({
@@ -115,12 +157,34 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [apiProvider.overrideWithValue(api)],
-        child: MaterialApp(home: MembershipsPage(branch, student)),
+        child: MaterialApp(
+          home: renewals
+              ? RenewalsPage(branch)
+              : MembershipsPage(branch, student),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     return api;
   }
+
+  testWidgets('renewals filter, page, open history and refresh on return', (
+    tester,
+  ) async {
+    final api = await open(tester, 'owner', renewals: true);
+    expect(find.textContaining('No upcoming'), findsOneWidget);
+    for (final label in ['30 days', 'Next', 'Previous']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('2028-02-29'), findsOneWidget);
+    await tester.tap(find.textContaining('Asha'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MembershipsPage), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(api.loads, 5);
+  });
 
   testWidgets('student cannot grant a complimentary membership', (
     tester,

@@ -194,6 +194,45 @@ paths:
                   status: {type: string, enum: [posted, limited, unavailable]}
         '409': {description: Stale balance, pending payment or changed retry}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/expiring:
+    get:
+      operationId: upcomingRenewals
+      description: Owner-only final service dates starting today in branch time. Excludes expired terms, archived students and terms followed by another membership. Sorted by last service date and membership ID.
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+        - {in: query, name: days, schema: {type: integer, enum: [7, 30, 180], default: 7}}
+        - {in: query, name: after, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Memberships to review, up to 25 per page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  next: {type: [string, 'null'], format: uuid}
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [student, membership]
+                      properties:
+                        membership: {$ref: '#/components/schemas/FixedWeek'}
+                        student:
+                          type: object
+                          required: [id, name, code, archived, version]
+                          properties:
+                            id: {type: string, format: uuid}
+                            name: {type: string}
+                            code: {type: string}
+                            archived: {type: boolean, const: false}
+                            version: {type: integer}
+        '400': {description: Unsupported range or invalid cursor}
+        '401': {description: Session required}
+        '403': {description: Owner access required}
+        '404': {description: Branch or cursor unavailable}
   /me/branches/{branch}/students/dues:
     get:
       operationId: outstandingInvoices

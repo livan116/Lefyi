@@ -748,6 +748,28 @@ class WorkspaceApi {
     return result.data!['status'] as String;
   }
 
+  Future<RenewalPage> expiring(String branch, int days, {String? after}) async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/students/expiring',
+      options: _options,
+      cancelToken: _cancel,
+      queryParameters: {'days': days, 'after': ?after},
+    );
+    final data = r.data!;
+    return (
+      items: (data['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(
+            (row) => (
+              student: Student(row['student'] as Map<String, dynamic>),
+              membership: Membership(row['membership'] as Map<String, dynamic>),
+            ),
+          )
+          .toList(),
+      next: data['next'] as String?,
+    );
+  }
+
   Future<Dues> dues(String branch, {String? after}) async {
     final r = await _dio.get<Map<String, dynamic>>(
       'me/branches/$branch/students/dues',

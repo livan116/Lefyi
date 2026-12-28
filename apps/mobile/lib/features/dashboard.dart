@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'workspace.dart';
 import 'report_page.dart';
 import 'dues.dart';
+import 'renewals.dart';
 import 'student.dart' show hallPrice;
 
 final dashboardProvider = FutureProvider.autoDispose
@@ -181,6 +182,19 @@ class Dashboard extends ConsumerWidget {
                         context,
                         MaterialPageRoute<void>(
                           builder: (_) => DuesPage(branch),
+                        ),
+                      );
+                      if (context.mounted) ref.invalidate(provider);
+                    },
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.event_repeat),
+                    label: const Text('Upcoming renewals'),
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => RenewalsPage(branch),
                         ),
                       );
                       if (context.mounted) ref.invalidate(provider);

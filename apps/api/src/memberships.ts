@@ -334,6 +334,47 @@ export class Memberships {
       return { enabled: true, items };
     });
   }
+  expiring(actor: string, branch: string, query: Record<string, unknown>) {
+    const days = query.days ?? "7";
+    if (
+      Object.keys(query).some((k) => k !== "days" && k !== "after") ||
+      typeof days !== "string" ||
+      !["7", "30", "180"].includes(days)
+    )
+      throw new BadRequestException();
+    const after = planKey(query.after);
+    return this.run(actor, branch, async (tx, scope) => {
+      if (scope.role !== "owner") throw new ForbiddenException();
+      const [result] = await tx.$queryRaw<
+        {
+          valid: boolean;
+          items: { membership: Membership; student: object }[];
+        }[]
+      >`
+      WITH terms AS NOT MATERIALIZED (
+        SELECT ${columns}, first_day, end_exclusive, (now() AT TIME ZONE zone)::date AS today
+        FROM fixed_membership WHERE branch_id=${branch}::uuid AND organization_id=${scope.org}::uuid
+      ), anchor AS (SELECT end_exclusive,id FROM terms WHERE id=${after}::uuid),
+      page AS (
+        SELECT m.end_exclusive,m.id,to_jsonb(m)-'first_day'-'end_exclusive'-'today' AS membership,
+          jsonb_build_object('id',s.id,'name',s.name,'code',s.code,'version',s.version,'archived',false) AS student
+        FROM terms m JOIN student_profile s ON s.id=m."studentId" AND s.branch_id=${branch}::uuid
+        WHERE NOT s.archived AND m.status <> 'expired'
+          AND m.end_exclusive > m.today AND m.end_exclusive <= m.today + ${Number(days)}::int
+          AND NOT EXISTS (SELECT FROM terms n WHERE n."studentId"=m."studentId" AND n.first_day>=m.end_exclusive)
+          AND (${after}::uuid IS NULL OR (m.end_exclusive,m.id)>(SELECT end_exclusive,id FROM anchor))
+        ORDER BY m.end_exclusive,m.id LIMIT 26
+      )
+      SELECT ${after}::uuid IS NULL OR EXISTS(SELECT FROM anchor) AS valid,
+        coalesce(jsonb_agg(jsonb_build_object('student',student,'membership',membership)
+          ORDER BY end_exclusive,id),'[]'::jsonb) AS items FROM page`;
+      if (!result.valid) throw new NotFoundException();
+      return {
+        items: result.items.slice(0, 25),
+        next: result.items.length > 25 ? result.items[24].membership.id : null,
+      };
+    });
+  }
   dues(actor: string, branch: string, query: Record<string, unknown>) {
     if (Object.keys(query).some((k) => k !== "after"))
       throw new BadRequestException();

@@ -78,6 +78,18 @@ void main() {
     expect(next.start, initial.endExclusive);
     expect(next.floating, isTrue);
     expect(next.days, initial.days);
+    final upcoming = await api.expiring(id, 180);
+    expect(upcoming.items.any((r) => r.membership.id == initial.id), isFalse);
+    if (DateTime.parse('${next.endExclusive}T00:00Z')
+        .isAfter(DateTime.now().toUtc().add(const Duration(days: 1)))) {
+      expect(
+        upcoming.items
+            .singleWhere((r) => r.student.id == renewalStudent.id)
+            .membership
+            .id,
+        next.id,
+      );
+    }
     expect(
       (await api.renew(branch, renewalStudent.id, initial, renewKey)).id,
       next.id,

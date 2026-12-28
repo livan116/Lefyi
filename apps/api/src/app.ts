@@ -282,6 +282,18 @@ class StudentController {
       expected,
     );
   }
+  @Get("expiring")
+  async expiring(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.memberships.expiring(
+      await this.auth.verify(bearer(header)),
+      branch,
+      query,
+    );
+  }
   @Get("dues")
   async dues(
     @Headers("authorization") header: string,

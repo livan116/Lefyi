@@ -107,6 +107,8 @@ The sandbox accepts ₹0 through ₹999999.99 per plan. The total is stored in i
 
 As Owner, open **Students → Memberships** and select **Renew same plan** on the latest eligible term. Review the student, dates, seat or floating access and price. The previous invoice must be settled. The app schedules the next block of sessions starting on the first service date after the original term, including for overnight shifts. The first session must start on a future service date. Use a new admission for a different seat, changed plan or a gap.
 
+On the owner dashboard, **Upcoming renewals** lists the last service dates in the next 7, 30 or 180 days, starting today in branch time. For overnight shifts this is the date the last shift starts. Scheduled terms are included. Archived students and terms with another membership already scheduled after them are excluded. Select a student to open membership history. Returning refreshes the list. Being listed does not guarantee seat availability or eligibility.
+
 For a priced renewal, **Approve credit and renew** explicitly grants access on credit and creates a separate unpaid invoice. No funds move. The new term requires the same valid plan, price and hours. Fixed seats must be available for every session. Floating renewals keep floating access and require separate bookings. A failed seat allocation rolls back the entire renewal. On a timeout, refresh history before retrying. Student self-service renewals are still pending.
 
 ### Record a sandbox cash payment

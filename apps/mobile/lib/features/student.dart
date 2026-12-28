@@ -14,6 +14,11 @@ class Student {
 
 typedef StudentPage = ({List<Student> items, String? next});
 
+typedef RenewalPage = ({
+  List<({Student student, Membership membership})> items,
+  String? next,
+});
+
 class DueItem {
   DueItem(Map<String, dynamic> data)
     : student = Student(data['student'] as Map<String, dynamic>),
