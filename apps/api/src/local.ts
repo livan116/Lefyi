@@ -438,4 +438,13 @@ export async function applySchema(admin: Client) {
   ) {
     await admin.query(readFileSync("migrations/033_paid_renewal.sql", "utf8"));
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.service_ticket') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/034_tickets.sql", "utf8"));
+  }
 }

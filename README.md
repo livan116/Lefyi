@@ -91,6 +91,14 @@ As Owner, open **Collections by date and staff** on the branch dashboard. The re
 
 Net collections equal cash received plus matched UPI minus cash and UPI refunds. The online simulator shows credits less simulated refunds separately. A day can have negative net collections when earlier payments are returned. Pending transfers, drawer expenses and withdrawals do not change this figure. Use **Save daily CSV** to refresh permissions and save one row per posting day and collector in INR. The CSV omits login identifiers, student details and transfer references. Treat it as private financial data.
 
+### Report and resolve a service issue
+
+As a linked Student in Central, open **Service tickets → Report a problem**. Choose a category and describe the location and problem without personal information. Use synthetic details in the demo. Students see only their own reports.
+
+As Staff, Manager or Owner in the same branch, open **Service tickets**. The active queue shows the oldest reports first, 25 at a time. **Claim ticket** assigns it to you. Use **Release ticket** to return it to the queue. Owners and managers can release another team member's assignment. Only the assignee can choose **Mark resolved** and write a resolution.
+
+Return as the reporting student and refresh. Choose **Confirm fix** to move the report to Closed, or **Reopen ticket** to request another review. If two people act on the same version, refresh to see the winning change.
+
 ### Check student profiles
 
 Use only fictional data. In Central, choose Staff → Students → Add student. Enter a branch-specific code and a name. The optional Indian mobile number is unverified and does not link a login. Reopen the row to edit or archive it. Select Archived to restore a profile. The search field accepts names or codes and returns 25 students at a time. Submit with the search icon or keyboard. Students with upcoming or active sessions cannot be archived.

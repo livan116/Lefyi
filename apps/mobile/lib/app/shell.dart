@@ -13,6 +13,7 @@ import '../features/reminders.dart';
 import '../features/branch_setup.dart';
 import '../features/staff.dart';
 import '../features/closures.dart';
+import '../features/tickets.dart';
 import '../features/first_hall.dart';
 
 ThemeData theme(bool dark) {
@@ -214,6 +215,11 @@ class Shell extends ConsumerWidget {
                     : Icons.people_outline,
               ),
               label: Text(branch.role == 'student' ? 'My profile' : 'Students'),
+            ),
+            TextButton.icon(
+              onPressed: () => openPage(TicketsPage(branch)),
+              icon: const Icon(Icons.support_agent),
+              label: const Text('Service tickets'),
             ),
             const SizedBox(height: 12),
             if (branch.role != 'student' && branch.opens != null)

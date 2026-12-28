@@ -36,6 +36,7 @@ import { parseHours } from "./hours";
 import { registerHall, setupBranch } from "./branch-setup";
 import { Staff } from "./staff";
 import { Closures } from "./closures";
+import { Tickets } from "./tickets";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
 
@@ -44,6 +45,7 @@ function bearer(header?: string) {
   if (!token) throw new UnauthorizedException();
   return token;
 }
+const uuid = new ParseUUIDPipe({ version: "4" });
 @Controller("me")
 class DirectoryController {
   constructor(
@@ -51,6 +53,7 @@ class DirectoryController {
     private store: Workspaces,
     private capacity: Capacity,
     private closures: Closures,
+    private tickets: Tickets,
     private collections: Collections,
   ) {}
   @Get("branches/:id/collections")
@@ -91,6 +94,46 @@ class DirectoryController {
       id,
       day,
       { body, request: res.get("X-Request-Id")! },
+    );
+  }
+  @Get("branches/:id/tickets")
+  async queue(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.tickets.list(await this.auth.verify(bearer(header)), id, query);
+  }
+  @Post("branches/:id/tickets")
+  async reportIssue(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    return this.tickets.change(
+      await this.auth.verify(bearer(header)),
+      id,
+      null,
+      key,
+      body,
+    );
+  }
+  @Post("branches/:id/tickets/:ticket/actions")
+  @HttpCode(200)
+  async ticketAction(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Param("ticket", uuid) ticket: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    return this.tickets.change(
+      await this.auth.verify(bearer(header)),
+      id,
+      ticket,
+      key,
+      body,
     );
   }
   @Get("branches/:id/closures")
@@ -198,7 +241,6 @@ class DirectoryController {
     return this.store.directory(await this.auth.verify(bearer(header)), id);
   }
 }
-const uuid = new ParseUUIDPipe({ version: "4" });
 @Controller("me/branches/:branch/students")
 class StudentController {
   constructor(
@@ -902,6 +944,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
       { provide: "identity", useValue: identity },
       { provide: Workspaces, useValue: store },
       { provide: Closures, useValue: new Closures(store.db) },
+      { provide: Tickets, useValue: new Tickets(store.db) },
       { provide: Staff, useValue: new Staff(store.db) },
       { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: Students, useValue: new Students(store.db) },

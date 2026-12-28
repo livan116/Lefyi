@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'student.dart';
 import 'collection_report.dart';
+import 'ticket_model.dart';
 
 class Branch {
   Branch(Map<String, dynamic> data)
@@ -745,6 +746,41 @@ class WorkspaceApi {
       cancelToken: _cancel,
     );
     return CollectionReport(response.data!);
+  }
+
+  Future<TicketPage> tickets(
+    String branch, {
+    required bool closed,
+    String? after,
+  }) async {
+    final result = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/tickets',
+      options: _options,
+      queryParameters: {
+        'status': closed ? 'closed' : 'active',
+        'after': ?after,
+      },
+      cancelToken: _cancel,
+    );
+    return TicketPage(result.data!);
+  }
+
+  Future<String> updateTicket(
+    String branch,
+    String key,
+    Map<String, Object> body, {
+    String? ticket,
+  }) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final url = 'me/branches/$branch/tickets';
+    final result = await _dio.post<Map<String, dynamic>>(
+      ticket == null ? url : '$url/$ticket/actions',
+      data: body,
+      options: options,
+      cancelToken: _cancel,
+    );
+    return result.data!['id'] as String;
   }
 
   Future<ReminderInbox> reminders(

@@ -70,6 +70,144 @@ test("isolated directory and persistent preference", async (t) => {
   );
   await choose(owner, other.id).expect(404);
   await t.test(
+    "service tickets protect reporters and serialize competing staff actions",
+    async () => {
+      const branch = branches[0].id;
+      const url = (id = branch) => path + "/" + id + "/tickets";
+      const report = {
+        category: "wifi",
+        detail: "Reading room router is offline",
+      };
+      const create = (
+        token: string,
+        key = randomUUID(),
+        data: object = report,
+        scope = branch,
+      ) =>
+        http
+          .post(url(scope))
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(data);
+      const list = (token: string, query: object = {}, scope = branch) =>
+        http.get(url(scope)).set("Authorization", token).query(query);
+      await create(owner).expect(403);
+      await create(student, randomUUID(), report, other.id).expect(409);
+      await create(student, randomUUID(), {
+        ...report,
+        reporter: "other",
+      }).expect(400);
+      await create(student, randomUUID(), { ...report, detail: "  " }).expect(
+        400,
+      );
+      const key = randomUUID();
+      const [a, b] = await Promise.all([
+        create(student, key).expect(201),
+        create(student, key).expect(201),
+      ]);
+      assert.deepEqual(a.body, b.body);
+      await create(student, key, { ...report, category: "noise" }).expect(409);
+      const id = a.body.id;
+      const change = (
+        token: string,
+        action: string,
+        version: number,
+        nonce = randomUUID(),
+        scope = branch,
+      ) =>
+        http
+          .post(url(scope) + "/" + id + "/actions")
+          .set("Authorization", token)
+          .set("Idempotency-Key", nonce)
+          .send({
+            action,
+            version,
+            ...(action === "resolve" ? { resolution: "Replaced router" } : {}),
+          });
+      const queue = await list(staff)
+        .expect(200)
+        .expect("Cache-Control", "no-store");
+      assert.equal(queue.body.items[0].detail, report.detail);
+      assert.doesNotMatch(
+        queue.text,
+        /principal|demo:|phone|reporter|assignee/,
+      );
+      assert.equal((await list(owner, {}, lake).expect(200)).body.count, 0);
+      await list(owner, { after: id }, lake).expect(404);
+      await change(owner, "claim", 1, randomUUID(), lake).expect(409);
+      await change(student, "claim", 1).expect(403);
+      await change(student, "confirm", 1).expect(409);
+      const race = await Promise.all([
+        change(staff, "claim", 1),
+        change(owner, "claim", 1),
+      ]);
+      assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+      const winner = race[0].status === 200 ? staff : owner;
+      await change(winner === staff ? owner : staff, "resolve", 2).expect(409);
+      await change(owner, "release", 2).expect(200);
+      await change(staff, "claim", 3).expect(200);
+      const fix = randomUUID();
+      await change(staff, "resolve", 4, fix).expect(200);
+      await change(staff, "resolve", 4, fix).expect(200);
+      assert.equal(
+        (await list(student).expect(200)).body.items[0].resolution,
+        "Replaced router",
+      );
+      await change(owner, "confirm", 5).expect(403);
+      await change(student, "reopen", 5).expect(200);
+      await change(owner, "claim", 6).expect(200);
+      await change(owner, "resolve", 7).expect(200);
+      await change(student, "confirm", 8).expect(200);
+      assert.equal((await list(student).expect(200)).body.count, 0);
+      assert.equal(
+        (await list(student, { status: "closed" }).expect(200)).body.items[0]
+          .version,
+        9,
+      );
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT 1 FROM ticket_activity WHERE ticket_id=$1",
+            [id],
+          )
+        ).rowCount,
+        9,
+      );
+      await admin.query("BEGIN");
+      try {
+        await admin.query(
+          "SELECT set_config('app.principal','demo:owner',true),set_config('app.request_id',gen_random_uuid()::text,true)",
+        );
+        await admin.query(
+          "UPDATE student_profile SET linked_principal=NULL WHERE branch_id=$1 AND code='DEMO-001'",
+          [branch],
+        );
+        await admin.query("SET LOCAL ROLE lefyi_app");
+        await admin.query(
+          "SELECT set_config('app.principal','demo:student',true)",
+        );
+        assert.equal(
+          (await admin.query("SELECT id FROM service_ticket")).rowCount,
+          0,
+        );
+      } finally {
+        await admin.query("ROLLBACK");
+      }
+      for (let i = 0; i < 26; i++)
+        await create(student, randomUUID(), {
+          ...report,
+          detail: "Router " + i,
+        }).expect(201);
+      const first = (await list(staff).expect(200)).body;
+      assert.equal(first.items.length, 25);
+      assert.equal(first.count, 26);
+      const last = (await list(staff, { after: first.next }).expect(200)).body;
+      assert.equal(last.items.length, 1);
+      assert.equal(last.next, null);
+      assert.equal(last.items[0].detail, "Router 25");
+    },
+  );
+  await t.test(
     "directory pagination keeps stable code order and filters archived records",
     async () => {
       const students = new Students(store.db);
@@ -2640,6 +2778,8 @@ test("isolated directory and persistent preference", async (t) => {
           "reminder_preference",
           "fee_reminder",
           "renewal_request",
+          "service_ticket",
+          "ticket_activity",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

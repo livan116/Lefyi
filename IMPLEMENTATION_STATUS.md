@@ -104,3 +104,10 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] Flutter analysis, 41 tests including the live HTTP suite, the role walkthrough and the Android USB debug build passed. Automated payment-first renewal and physical device testing remain open.
 - [x] [Hosted request checks](https://github.com/livan116/Lefyi/actions/runs/52220838792) passed. Migration 033 adds owner-offered sandbox checkout for a pending student renewal. A verified capture allocates the next term and credits its invoice in one transaction. The owner can return an unallocated capture. Live payments remain outside this demo.
 - [x] 35 backend tests passed. Duplicate confirmations created one renewal and one receipt. A conflict on the final session rolled back all reservations. The worker moved a late capture after withdrawal to review once. Flutter analysis, 42 tests, the live role walkthrough, six repeated HTTP scenarios and the USB debug APK build passed. No Android device was attached for installation.
+
+## Service tickets
+
+- [x] [Hosted payment-first renewal checks](https://github.com/livan116/Lefyi/actions/runs/52282088826) passed. Migration 034 adds linked student reports, branch queues, team assignment, resolution, student confirmation or reopening, and a private event history.
+- [x] 36 backend tests passed including competing claims, duplicate requests, privacy after unlinking, a 26-ticket queue and a 20-table restore. Flutter analysis, 45 tests, the role walkthrough and USB debug build passed.
+- [x] The live Flutter client submitted, claimed, resolved and confirmed a synthetic ticket across sessions. An extra HTTP run during Gradle compilation saw one 503 and two timeouts alongside a reconciliation warning. All seven scenarios passed twice after compilation with unchanged timeouts. Cause unconfirmed.
+- [ ] Ticket service targets, maintenance automation, optional photos and physical device verification remain open.

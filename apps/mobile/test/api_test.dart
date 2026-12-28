@@ -5,6 +5,53 @@ import 'package:lefyi/features/seats.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
+  test(
+    'student and staff complete a persistent service ticket across sessions',
+    () async {
+      final api = WorkspaceApi(endpoint);
+      addTearDown(api.dispose);
+      await api.login('student');
+      final branch = (await api.load(null)).branches
+          .firstWhere((b) => b.name == 'Central')
+          .id;
+      final id = await api.updateTicket(
+        branch,
+        '4079b3b3-7e64-4a2c-84e4-c671fe8f93e5',
+        {'category': 'charging', 'detail': 'Demo charging point A1'},
+      );
+      await api.logout();
+      await api.login('staff');
+      await api.updateTicket(branch, '5bc07cb6-3c5e-4b42-9052-d64a5403eb7d', {
+        'action': 'claim',
+        'version': 1,
+      }, ticket: id);
+      await api.updateTicket(branch, '22a59d0b-d8ab-4087-a511-a4296931534a', {
+        'action': 'resolve',
+        'version': 2,
+        'resolution': 'Demo socket repaired',
+      }, ticket: id);
+      await api.logout();
+      await api.login('student');
+      await api.updateTicket(branch, '496ec204-c641-4210-86f0-b6639ee07e3b', {
+        'action': 'confirm',
+        'version': 3,
+      }, ticket: id);
+      String? cursor;
+      do {
+        final page = await api.tickets(branch, closed: true, after: cursor);
+        final ticket = page.items.where((t) => t.id == id).firstOrNull;
+        if (ticket != null) {
+          expect(ticket.status, 'closed');
+          expect(ticket.resolution, 'Demo socket repaired');
+          await api.logout();
+          return;
+        }
+        cursor = page.next;
+      } while (cursor != null);
+      fail('Closed ticket missing');
+    },
+    skip: endpoint.isEmpty ? 'Requires the local demo API' : false,
+  );
   test('owner creates an overnight branch and reopens its inventory', () async {
     final api = WorkspaceApi(endpoint);
     addTearDown(api.dispose);
