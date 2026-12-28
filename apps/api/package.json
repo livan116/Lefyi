@@ -6,6 +6,7 @@
     "build": "prisma generate && tsc",
     "start": "node dist/main.js",
     "test": "node --test dist/test.js",
+    "benchmark": "node dist/performance.js",
     "format": "prettier --write src package.json tsconfig.json"
   },
   "dependencies": {

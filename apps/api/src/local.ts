@@ -478,4 +478,15 @@ export async function applySchema(admin: Client) {
       readFileSync("migrations/037_operating_costs.sql", "utf8"),
     );
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT has_column_privilege('lefyi_app','public.hall_cash','branch_id','SELECT') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/038_dashboard_cash.sql", "utf8"),
+    );
+  }
 }

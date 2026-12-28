@@ -122,3 +122,18 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] Migration 037 adds rent, salaries, internet and other cash expenses. The owner report compares drawer costs across equal periods, separates withdrawals and estimates cash surplus from recorded transactions. The expense CSV preserves paise.
 - [x] 36 backend tests, Flutter analysis, 48 mobile tests and the role walkthrough passed. The live Flutter client blocked and released a seat across midnight and verified availability. The database rejected a block and a release against a confirmed membership.
 - [x] Owner branch comparisons use one database snapshot for the organization. Access checks rejected staff, students and unrelated owners. 36 backend tests, Flutter analysis, 49 mobile tests and the role walkthrough passed. The Android debug APK built successfully. ADB listed no connected device for installation.
+- [x] Hosted checks passed for [maintenance and expenses](https://github.com/livan116/Lefyi/actions/runs/52344789411) and [branch comparisons](https://github.com/livan116/Lefyi/actions/runs/52345842599).
+
+### Local service benchmark
+
+From `apps/api`, run `npm run build` and then `npm run benchmark`. Run separately from the backend tests since both start temporary PostgreSQL clusters on port 55437. A nonzero exit indicates an error or a missed latency threshold. The 500-user round runs only after all 50-user thresholds pass.
+
+Windows local PostgreSQL, ten application connections, 459 ms pool warmup. The synthetic dataset adds 50 organizations, 100 branches, 20,000 profiles, 20,000 seats, 42,000 floating terms over twelve periods and 22,000 historical payments. Each of 50 distinct owners issued two sequential operations per workload. Measurements include Prisma, authorization, RLS and database waits. They exclude HTTP, device latency and PDF rendering.
+
+| Workload | Operations | Errors | p95 ms | Goal ms | Successes/s | Node CPU ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Filtered directory | 100 | 0 | 258 | 300 | 246 | 532 |
+| Owner dashboard | 100 | 0 | 448 | 300 | 142 | 405 |
+| Seat hold | 100 | 0 | 852 | 800 | 71 | 985 |
+
+The dashboard and holds missed the target. Repeat under controlled load before scaling up. HTTP, database CPU and peak connections, webhook and export traffic, device profiling and the 500-user round remain unverified.

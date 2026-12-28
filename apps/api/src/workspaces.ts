@@ -20,13 +20,14 @@ type Workspace = {
 };
 
 export class Workspaces {
+  static readonly poolLimit = 10;
   readonly db: PrismaClient;
   constructor(connectionString: string) {
     this.db = new PrismaClient({
       adapter: new PrismaPg({
         connectionString,
         options: "-c timezone=UTC",
-        max: 5,
+        max: Workspaces.poolLimit,
         connectionTimeoutMillis: 3000,
         statement_timeout: 4000,
       }),
@@ -109,20 +110,19 @@ export class Workspaces {
         SELECT b.id AS "branchId",b.name,b.zone,to_char(statement_timestamp() AT TIME ZONE b.zone,'YYYY-MM-DD HH24:MI') AS updated,
          CASE WHEN a.role='owner' THEN (
           SELECT jsonb_build_object(
-            'cashTodayPaise',coalesce(sum(p.today),0),
-            'returnedTodayPaise',coalesce(sum(p.returned),0),
-            'manualTodayPaise',coalesce(sum(p.manual),0),
-            'simulatedTodayPaise',coalesce(sum(p.simulated),0),
-            'outstandingPaise',coalesce(sum(m.price_paise-coalesce(p.paid,0)),0))
-          FROM fixed_membership m LEFT JOIN LATERAL (
+            'cashTodayPaise',coalesce(p.today,0),
+            'returnedTodayPaise',coalesce(p.returned,0),
+            'manualTodayPaise',coalesce(p.manual,0),
+            'simulatedTodayPaise',coalesce(p.simulated,0),
+            'outstandingPaise',totals.billed-coalesce(p.paid,0))
+          FROM (
             SELECT sum(c.amount) AS paid,
              -sum(c.amount) FILTER(WHERE c.amount<0 AND c.return_method IS NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS returned,
              sum(c.amount) FILTER(WHERE (c.transfer_id IS NOT NULL OR c.return_method='manual_upi') AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS manual,
              sum(c.amount) FILTER(WHERE (c.online_id IS NOT NULL OR c.return_method='sandbox') AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS simulated,
              sum(c.amount) FILTER(WHERE c.transfer_id IS NULL AND c.online_id IS NULL AND c.return_method IS NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS today
-            FROM hall_cash c WHERE c.membership_id=m.id
-          ) p ON true
-          WHERE m.branch_id=b.id AND m.organization_id=b.organization_id AND m.price_paise>0
+            FROM hall_cash c WHERE c.branch_id=b.id
+          ) p
          ) END AS finances,
          (SELECT count(*)::int FROM seat WHERE organization_id=b.organization_id AND branch_id=b.id) AS seats,
          (SELECT count(*)::int FROM reservation WHERE organization_id=b.organization_id AND branch_id=b.id
@@ -130,10 +130,15 @@ export class Workspaces {
          (SELECT count(*)::int FROM attendance_session WHERE organization_id=b.organization_id AND branch_id=b.id AND checked_out IS NULL) AS present,
          (SELECT count(*)::int FROM attendance_session WHERE organization_id=b.organization_id AND branch_id=b.id
           AND checked_in>=date_trunc('day',statement_timestamp(),b.zone)) AS entries,
-         (SELECT count(DISTINCT student_id)::int FROM fixed_membership WHERE organization_id=b.organization_id AND branch_id=b.id
-          AND (first_day+opens) AT TIME ZONE zone<=statement_timestamp()
-          AND (end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone>statement_timestamp()) AS active
+         totals.active
         FROM branch b JOIN branch_access a ON a.organization_id=b.organization_id AND a.branch_id=b.id
+        CROSS JOIN LATERAL (
+          SELECT coalesce(sum(price_paise),0) AS billed,
+            (count(DISTINCT student_id) FILTER (WHERE
+              (first_day+opens) AT TIME ZONE zone<=statement_timestamp()
+              AND (end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone>statement_timestamp()))::int AS active
+          FROM fixed_membership WHERE organization_id=b.organization_id AND branch_id=b.id
+        ) totals
         WHERE a.principal=${principal} AND a.revoked_at IS NULL AND ${filter} ORDER BY b.name,b.id`;
       if (!rows.length) throw new NotFoundException();
       return rows;

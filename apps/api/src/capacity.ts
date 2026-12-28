@@ -46,8 +46,8 @@ export class Capacity {
     task: (tx: Prisma.TransactionClient, s: Scope) => Promise<T>,
   ) {
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${branch}::uuid::text,0))`;
+      await tx.$executeRaw`SELECT set_config('app.principal',${actor},true),
+        pg_advisory_xact_lock_shared(hashtextextended(${branch}::uuid::text,0))`;
       const [scope] = await tx.$queryRaw<
         Scope[]
       >`SELECT b.organization_id AS organization,a.role,b.zone,to_char(b.opens,'HH24:MI') AS opens,to_char(b.closes,'HH24:MI') AS closes

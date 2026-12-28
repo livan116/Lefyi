@@ -1191,6 +1191,10 @@ test("isolated directory and persistent preference", async (t) => {
             (await cash(staff, 9905, 49905, key).expect(200)).body.receiptId,
             pair[0].body.receiptId,
           );
+          assert.deepEqual(
+            await store.db.$queryRaw`SELECT branch_id FROM hall_cash LIMIT 1`,
+            [],
+          );
           await assert.rejects(
             store.db.$executeRaw`DELETE FROM hall_cash WHERE false`,
             /42501|permission denied/i,
