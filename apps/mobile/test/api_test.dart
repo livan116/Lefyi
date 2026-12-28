@@ -318,6 +318,11 @@ void main() {
     await api.logout();
     await api.login('student');
     final own = (await api.myProfile(branch))!;
+    final inbox = await api.reminders(branch);
+    expect(
+      (await api.reminders(branch, enabled: inbox.enabled)).enabled,
+      inbox.enabled,
+    );
     expect((await api.memberships(branch, own.id)).first.id, membership);
     expect((await api.attendance(branch, own.id)).eligibleSeat, isNull);
     await api.logout();

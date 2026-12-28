@@ -24,6 +24,27 @@ class DueItem {
   final int due;
 }
 
+class FeeReminder extends DueItem {
+  FeeReminder(super.data)
+    : id = data['id'] as String,
+      posted = DateTime.parse(data['postedAt'] as String),
+      read = data['read'] as bool;
+  final String id;
+  final DateTime posted;
+  final bool read;
+}
+
+class ReminderInbox {
+  ReminderInbox(Map<String, dynamic> data)
+    : enabled = data['enabled'] as bool,
+      items = (data['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(FeeReminder.new)
+          .toList();
+  final bool enabled;
+  final List<FeeReminder> items;
+}
+
 class Dues {
   Dues(Map<String, dynamic> data)
     : items = (data['items'] as List)

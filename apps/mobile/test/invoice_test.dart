@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lefyi/features/invoice.dart';
 import 'package:lefyi/features/dues.dart';
+import 'package:lefyi/features/reminders.dart';
 import 'package:lefyi/features/student.dart';
 import 'package:lefyi/features/workspace.dart';
 
@@ -31,6 +32,55 @@ class BillingApi extends WorkspaceApi {
 
   final refunds = <RefundEntry>[];
   int duesReads = 0;
+  bool enabled = false;
+  String? seen;
+  final attempts = <String>[];
+  @override
+  Future<String> remind(String branch, DueItem item, String key) async {
+    attempts.add(key);
+    return 'posted';
+  }
+
+  @override
+  Future<ReminderInbox> reminders(
+    String branch, {
+    bool? enabled,
+    String? read,
+  }) async {
+    this.enabled = enabled ?? this.enabled;
+    seen = read ?? seen;
+    return ReminderInbox({
+      'enabled': this.enabled,
+      'items': [
+        if (this.enabled)
+          {
+            'id': 'notification',
+            'postedAt': '2026-12-01T10:00:00Z',
+            'read': seen != null,
+            'duePaise': 49905,
+            'student': {
+              'name': 'Test Student',
+              'id': 's',
+              'code': 'S1',
+              'version': 1,
+              'archived': false,
+            },
+            'membership': {
+              'id': 'm',
+              'seat': 'A1',
+              'start': '2026-12-01',
+              'endExclusive': '2026-12-08',
+              'opens': '08:00',
+              'closes': '11:00',
+              'status': 'scheduled',
+              'zone': 'Asia/Kolkata',
+              'pricePaise': 49905,
+            },
+          },
+      ],
+    });
+  }
+
   @override
   Future<Dues> dues(String branch, {String? after}) async {
     duesReads++;
@@ -162,6 +212,43 @@ class BillingApi extends WorkspaceApi {
 
 void main() {
   testWidgets(
+    'student controls branch reminders and opens the current invoice',
+    (tester) async {
+      final api = BillingApi();
+      addTearDown(api.dispose);
+      final branch = Branch({
+        'id': 'b',
+        'name': 'Central',
+        'organization': 'Hall',
+        'organizationId': 'o',
+        'role': 'student',
+        'zone': 'Asia/Kolkata',
+        'version': 1,
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWithValue(api)],
+          child: MaterialApp(home: RemindersPage(branch)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Recent reminders'), findsNothing);
+      await tester.tap(find.text('Allow payment reminders'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('New ·'));
+      await tester.pumpAndSettle();
+      expect(api.seen, 'notification');
+      expect(find.text('Balance and receipts'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Read ·'), findsOneWidget);
+      await tester.tap(find.text('Allow payment reminders'));
+      await tester.pumpAndSettle();
+      expect(api.enabled, isFalse);
+      expect(find.textContaining('Read ·'), findsNothing);
+    },
+  );
+  testWidgets(
     'owner opens an outstanding invoice and the list refreshes on return',
     (tester) async {
       final api = BillingApi();
@@ -183,12 +270,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Due ₹499.05'), findsOneWidget);
+      await tester.tap(find.text('Remind in app'));
+      await tester.pumpAndSettle();
+      expect(api.attempts, isEmpty);
+      await tester.tap(find.text('Post reminder'));
+      await tester.pumpAndSettle();
+      expect(api.attempts.length, 1);
       await tester.tap(find.text('Test Student · S1'));
       await tester.pumpAndSettle();
       expect(find.text('Balance and receipts'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(api.duesReads, 2);
+      expect(api.duesReads, 3);
     },
   );
   Future<BillingApi> open(

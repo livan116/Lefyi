@@ -208,6 +208,80 @@ class StudentController {
     private collections: Collections,
     private attendance: Attendance,
   ) {}
+  @Get("fee-reminders")
+  async inbox(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+  ) {
+    return this.memberships.inbox(
+      await this.auth.verify(bearer(header)),
+      branch,
+    );
+  }
+  @Put("fee-reminders/preferences")
+  async reminderPreference(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Body() body: unknown,
+  ) {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Object.keys(body).join() !== "enabled" ||
+      typeof (body as { enabled?: unknown }).enabled !== "boolean"
+    )
+      throw new BadRequestException();
+    return this.memberships.inbox(
+      await this.auth.verify(bearer(header)),
+      branch,
+      { enabled: (body as { enabled: boolean }).enabled },
+    );
+  }
+  @Put("fee-reminders/:id/read")
+  async readReminder(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("id", uuid) id: string,
+  ) {
+    return this.memberships.inbox(
+      await this.auth.verify(bearer(header)),
+      branch,
+      { id },
+    );
+  }
+  @Post("fee-reminders/:membership")
+  @HttpCode(200)
+  async remind(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("membership", uuid) term: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (
+      !nonce ||
+      !body ||
+      typeof body !== "object" ||
+      Object.keys(body).join() !== "expectedPaise"
+    )
+      throw new BadRequestException();
+    const expected = (body as { expectedPaise: unknown }).expectedPaise;
+    if (
+      typeof expected !== "number" ||
+      !Number.isSafeInteger(expected) ||
+      expected < 1 ||
+      expected > 99999999
+    )
+      throw new BadRequestException();
+    return this.memberships.remind(
+      await this.auth.verify(bearer(header)),
+      branch,
+      term,
+      nonce,
+      expected,
+    );
+  }
   @Get("dues")
   async dues(
     @Headers("authorization") header: string,

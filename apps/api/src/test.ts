@@ -1731,6 +1731,125 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await t.test(
+    "opt-in in-app reminders are private, deduplicated and settled from the ledger",
+    async () => {
+      const root = path + "/" + branches[0].id + "/students";
+      const inbox = root + "/fee-reminders";
+      const read = () =>
+        http.get(inbox).set("Authorization", student).expect(200);
+      const opt = (enabled: boolean) =>
+        http
+          .put(inbox + "/preferences")
+          .set("Authorization", student)
+          .send({ enabled })
+          .expect(200);
+      const items = (
+        await http
+          .get(root + "/dues")
+          .set("Authorization", owner)
+          .expect(200)
+      ).body.items;
+      const item = items[0],
+        term = item.membership.id;
+      const post = (
+        actor = owner,
+        key = randomUUID(),
+        expectedPaise = item.duePaise,
+        target = term,
+      ) =>
+        http
+          .post(inbox + "/" + target)
+          .set("Idempotency-Key", key)
+          .set("Authorization", actor)
+          .send({ expectedPaise });
+      await post(staff).expect(403);
+      await post(student).expect(403);
+      await http.get(inbox).set("Authorization", owner).expect(403);
+      assert.deepEqual((await read()).body, { enabled: false, items: [] });
+      assert.equal((await post().expect(200)).body.status, "unavailable");
+      await opt(true);
+      await post(owner, randomUUID(), 1).expect(409);
+      await post(owner, randomUUID(), 100, randomUUID()).expect(404);
+      const key = randomUUID();
+      const pair = await Promise.all([
+        post(owner, key).expect(200),
+        post(owner, key).expect(200),
+      ]);
+      assert.ok(pair.every((r) => r.body.status === "posted"));
+      await post(owner, key, 1).expect(409);
+      assert.equal((await post().expect(200)).body.status, "limited");
+      const entries = (await read()).body.items;
+      assert.equal(entries.length, 1);
+      assert.equal(entries[0].duePaise, item.duePaise);
+      assert.equal(entries[0].read, false);
+      assert.doesNotMatch(JSON.stringify(entries), /demo:|phone|reference/);
+      const mark = (id: string) =>
+        http.put(inbox + "/" + id + "/read").set("Authorization", student);
+      await mark(randomUUID()).expect(404);
+      const transfer = (actor: string, body: object) =>
+        http
+          .post(
+            root +
+              "/" +
+              item.student.id +
+              "/memberships/" +
+              term +
+              "/invoice/transfers",
+          )
+          .set("Authorization", actor)
+          .set("Idempotency-Key", randomUUID())
+          .send(body)
+          .expect(200);
+      const pending = await transfer(staff, {
+        amountPaise: item.duePaise,
+        reference: "901234567891",
+      });
+      assert.deepEqual((await read()).body.items, []);
+      await mark(entries[0].id).expect(404);
+      await post().expect(409);
+      await transfer(owner, {
+        transferId: pending.body.transfers[0].id,
+        decision: "rejected",
+      });
+      assert.equal((await read()).body.items[0].read, false);
+      assert.equal(
+        (await mark(entries[0].id).expect(200)).body.items[0].read,
+        true,
+      );
+      const pay = (amountPaise: number, expectedPaise: number) =>
+        http
+          .post(
+            root +
+              "/" +
+              item.student.id +
+              "/memberships/" +
+              term +
+              "/invoice/cash",
+          )
+          .set("Authorization", owner)
+          .set("Idempotency-Key", randomUUID())
+          .send({ amountPaise, expectedPaise })
+          .expect(200);
+      await pay(1, item.duePaise);
+      assert.equal((await read()).body.items[0].duePaise, item.duePaise - 1);
+      await pay(item.duePaise - 1, item.duePaise - 1);
+      assert.deepEqual((await read()).body.items, []);
+      await post().expect(409);
+      await opt(false);
+      assert.equal(
+        (
+          await post(
+            owner,
+            randomUUID(),
+            items[1].duePaise,
+            items[1].membership.id,
+          ).expect(200)
+        ).body.status,
+        "unavailable",
+      );
+    },
+  );
+  await t.test(
     "floating sessions assign one real seat and protect other profiles",
     async () => {
       const root = path + "/" + branches[0].id + "/students";
@@ -2204,6 +2323,8 @@ test("isolated directory and persistent preference", async (t) => {
           "sandbox_order",
           "sandbox_event",
           "receipt_document",
+          "reminder_preference",
+          "fee_reminder",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

@@ -129,6 +129,71 @@ paths:
                 properties:
                   id: {type: string, format: uuid}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/fee-reminders:
+    get:
+      operationId: studentReminderInbox
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+      responses:
+        '200': {$ref: '#/components/responses/ReminderInbox'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/fee-reminders/preferences:
+    put:
+      operationId: setStudentReminderPreference
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/ReminderInbox'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/fee-reminders/{id}/read:
+    put:
+      operationId: readStudentReminder
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {$ref: '#/components/responses/ReminderInbox'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/fee-reminders/{membership}:
+    post:
+      operationId: postStudentReminder
+      description: Owner-only in-app delivery. Limited to one per branch, recipient and local day. Requires opt-in and a linked student with no pending payment on the invoice.
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+        - {$ref: '#/components/parameters/RequestKey'}
+        - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedPaise]
+              properties:
+                expectedPaise: {type: integer, minimum: 1, maximum: 99999999}
+      responses:
+        '200':
+          description: Delivery result, including duplicate retry or suppression
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [posted, limited, unavailable]}
+        '409': {description: Stale balance, pending payment or changed retry}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/dues:
     get:
       operationId: outstandingInvoices
@@ -1066,6 +1131,36 @@ components:
                   expectedPaise: {type: integer}
                   variancePaise: {type: integer}
                   decision: {type: [string, 'null'], enum: [accepted, investigate, null]}
+    ReminderInbox:
+      description: Student-only. Disabled by default. Latest reminder per open invoice since opt-in, ordered newest first. Invoices awaiting payment confirmation are hidden.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [enabled, items]
+            properties:
+              enabled: {type: boolean}
+              items:
+                type: array
+                maxItems: 25
+                items:
+                  type: object
+                  required: [id, postedAt, read, duePaise, student, membership]
+                  properties:
+                    id: {type: string, format: uuid}
+                    postedAt: {type: string, format: date-time}
+                    read: {type: boolean}
+                    duePaise: {type: integer, minimum: 1}
+                    membership: {$ref: '#/components/schemas/FixedWeek'}
+                    student:
+                      type: object
+                      required: [id, code, name, version, archived]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        code: {type: string}
+                        version: {type: integer}
+                        archived: {type: boolean}
     HallInvoice:
       description: Hall invoice and receipts in INR paise, newest first
       content:

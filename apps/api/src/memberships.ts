@@ -277,6 +277,63 @@ export class Memberships {
       return result;
     });
   }
+  remind(
+    actor: string,
+    branch: string,
+    term: string,
+    key: string,
+    expected: number,
+  ) {
+    return this.run(actor, branch, async (tx, s) => {
+      if (s.role !== "owner") throw new ForbiddenException();
+      const [{ status }] = await tx.$queryRaw<
+        { status: string }[]
+      >`SELECT post_fee_reminder(${branch}::uuid,${term}::uuid,${key}::uuid,${expected}::int) AS status`;
+      if (status === "denied") throw new NotFoundException();
+      if (status === "conflict") throw new ConflictException();
+      return { status };
+    });
+  }
+  inbox(
+    actor: string,
+    branch: string,
+    change?: { enabled: boolean } | { id: string },
+  ) {
+    return this.run(actor, branch, async (tx, s) => {
+      if (s.role !== "student") throw new ForbiddenException();
+      if (change && "enabled" in change) {
+        await tx.$executeRaw`INSERT INTO reminder_preference(organization_id,branch_id,recipient,enabled)
+         VALUES(${s.org}::uuid,${branch}::uuid,${actor},${change.enabled})
+         ON CONFLICT(branch_id,recipient) DO UPDATE SET enabled=excluded.enabled,changed_at=clock_timestamp()
+         WHERE reminder_preference.enabled IS DISTINCT FROM excluded.enabled`;
+      }
+      const [preference] = await tx.$queryRaw<
+        { enabled: boolean }[]
+      >`SELECT enabled FROM reminder_preference WHERE branch_id=${branch}::uuid`;
+      if (change && "id" in change) {
+        if (!preference?.enabled) throw new NotFoundException();
+        const n =
+          await tx.$executeRaw`UPDATE fee_reminder SET read_at=coalesce(read_at,clock_timestamp()) WHERE branch_id=${branch}::uuid AND id=${change.id}::uuid`;
+        if (!n) throw new NotFoundException();
+      }
+      if (!preference?.enabled) return { enabled: false, items: [] };
+      const items = await tx.$queryRaw<unknown[]>`
+        WITH latest AS (
+          SELECT DISTINCT ON (membership_id) id,membership_id,posted_at,read_at FROM fee_reminder
+          WHERE branch_id=${branch}::uuid ORDER BY membership_id,posted_at DESC
+        )
+        SELECT r.id,r.posted_at AS "postedAt",r.read_at IS NOT NULL AS read,
+          jsonb_build_object('id',p.id,'name',p.name,'code',p.code,'version',p.version,'archived',p.archived) AS student,
+          to_jsonb(m) AS membership,(m."pricePaise"-payment.paid)::int AS "duePaise"
+        FROM latest r JOIN reminder_preference pref ON pref.branch_id=${branch}::uuid AND pref.enabled AND r.posted_at>=pref.changed_at
+        JOIN LATERAL (SELECT ${columns} FROM fixed_membership WHERE id=r.membership_id AND branch_id=${branch}::uuid) m ON true
+        JOIN student_profile p ON p.id=m."studentId" AND p.linked_principal=${actor}
+        LEFT JOIN LATERAL (SELECT coalesce(sum(amount),0) AS paid, max(recorded_at) FILTER(WHERE balance_before=amount) AS settled FROM hall_cash WHERE membership_id=r.membership_id) payment ON true
+        WHERE m."pricePaise">payment.paid AND (payment.settled IS NULL OR payment.settled<r.posted_at)
+        ORDER BY r.posted_at DESC LIMIT 25`;
+      return { enabled: true, items };
+    });
+  }
   dues(actor: string, branch: string, query: Record<string, unknown>) {
     if (Object.keys(query).some((k) => k !== "after"))
       throw new BadRequestException();

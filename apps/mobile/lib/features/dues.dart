@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import 'invoice.dart';
 import 'student.dart';
@@ -40,6 +41,55 @@ class _DuesState extends ConsumerState<DuesPage> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  final keys = <String, String>{};
+  Future<void> remind(DueItem item) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Post a payment reminder?'),
+        scrollable: true,
+        content: Text(
+          '${item.student.name} · ${item.student.code}\n${item.membership.planName} · ${hallPrice(item.due)} due\n\nOnly the linked student can see this in Lefyi, if they opted in. Limit one per day at this branch.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Post reminder'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || yes != true) return;
+    final target = '${item.membership.id}/${item.due}';
+    final key = keys.putIfAbsent(target, () => const Uuid().v4());
+    setState(() => busy = true);
+    String message;
+    try {
+      final status = await ref
+          .read(apiProvider)
+          .remind(widget.branch.id, item, key);
+      keys.remove(target);
+      message = switch (status) {
+        'posted' => 'Posted in the student’s Lefyi inbox.',
+        'limited' => 'A reminder was already posted for this student today.',
+        _ => 'In-app reminders are unavailable for this student.',
+      };
+    } on DioException catch (e) {
+      message = e.response?.statusCode == 409
+          ? 'Check the balance and pending payments before posting.'
+          : 'Reminder unconfirmed. Check your connection and access before retrying.';
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+    await load(after: cursor);
   }
 
   Future<void> open(DueItem item) async {
@@ -108,10 +158,16 @@ class _DuesState extends ConsumerState<DuesPage> {
                           'Due ${hallPrice(item.due)}',
                           style: theme.textTheme.titleMedium,
                         ),
+                        if (!item.student.archived)
+                          TextButton.icon(
+                            onPressed: busy ? null : () => remind(item),
+                            icon: const Icon(Icons.notifications_outlined),
+                            label: const Text('Remind in app'),
+                          ),
                       ],
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => open(item),
+                    onTap: busy ? null : () => open(item),
                   ),
                 ),
               Wrap(

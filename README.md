@@ -77,6 +77,14 @@ The owner breakdown separates gross cash received, cash returned, net cash, manu
 
 As Owner, open **View outstanding invoices** below the branch balance. The list includes unpaid and partially paid invoices, including future memberships. It shows up to 25 entries per page in order of first service date. The count and total cover all pages. Select an entry to review its current balance, receipts and payment history. Returning refreshes the list from the first page. A refund can put a previously settled invoice back on the list. An outstanding balance alone does not establish that payment is overdue.
 
+### Try in-app payment reminders
+
+As the demo Student, select the branch and open **Payment reminders**. Turn on **Allow payment reminders**. The setting starts off and applies to this branch only. Use a priced membership linked to the same student with an outstanding balance.
+
+As Owner, choose **View outstanding invoices → Remind in app**. Check the student and amount before posting. The API rejects changed balances and invoices with payments awaiting confirmation. Delivery requires an active linked student and opt-in. Only one reminder per student per branch-local day is allowed. No email, push or WhatsApp message is sent.
+
+Reopen **Payment reminders** as Student. Select an entry to mark it read and see the invoice. The inbox shows up to 25 recent reminders, one per open invoice, with current balances. A pending UPI transfer or checkout hides the reminder during review. If rejected, the unpaid reminder reappears. Settling an invoice clears its reminder. Turning reminders off hides old items and stops delivery. Turning them on again starts a new inbox period.
+
 ### Review staff collections
 
 As Owner, open **Collections by date and staff** on the branch dashboard. The report opens on the last seven days including today. Pick up to 92 consecutive dates. Expand a collector to see cash received, cash returned, matched UPI and entry count. A refund appears against the person who recorded it. Matched UPI appears against the original reporter on the date of approval.

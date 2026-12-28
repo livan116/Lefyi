@@ -716,6 +716,38 @@ class WorkspaceApi {
     return CollectionReport(response.data!);
   }
 
+  Future<ReminderInbox> reminders(
+    String branch, {
+    bool? enabled,
+    String? read,
+  }) async {
+    final url = 'me/branches/$branch/students/fee-reminders';
+    final result = await _dio.request<Map<String, dynamic>>(
+      enabled != null
+          ? '$url/preferences'
+          : read != null
+          ? '$url/$read/read'
+          : url,
+      options: _options
+        ..method = (enabled != null || read != null) ? 'PUT' : 'GET',
+      data: enabled == null ? null : {'enabled': enabled},
+      cancelToken: _cancel,
+    );
+    return ReminderInbox(result.data!);
+  }
+
+  Future<String> remind(String branch, DueItem item, String key) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final result = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/students/fee-reminders/${item.membership.id}',
+      options: options,
+      cancelToken: _cancel,
+      data: {'expectedPaise': item.due},
+    );
+    return result.data!['status'] as String;
+  }
+
   Future<Dues> dues(String branch, {String? after}) async {
     final r = await _dio.get<Map<String, dynamic>>(
       'me/branches/$branch/students/dues',

@@ -398,4 +398,24 @@ export async function applySchema(admin: Client) {
   ) {
     await admin.query(readFileSync("migrations/029_renewals.sql", "utf8"));
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.fee_reminder') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/030_fee_reminders.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.reminder_actionable(uuid)') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/031_reminder_review.sql", "utf8"),
+    );
+  }
 }

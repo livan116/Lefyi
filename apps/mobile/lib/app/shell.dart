@@ -9,6 +9,7 @@ import '../features/seats.dart';
 import '../features/students.dart';
 import '../features/dashboard.dart';
 import '../features/register.dart';
+import '../features/reminders.dart';
 import '../features/branch_setup.dart';
 import '../features/staff.dart';
 import '../features/closures.dart';
@@ -178,6 +179,12 @@ class Shell extends ConsumerWidget {
             Text('Access level · ${branch.role}'),
             if (branch.role == 'student') Text('Time zone · ${branch.zone}'),
             if (branch.role != 'student') Dashboard(branch),
+            if (branch.role == 'student')
+              TextButton.icon(
+                onPressed: () => openPage(RemindersPage(branch)),
+                icon: const Icon(Icons.notifications_outlined),
+                label: const Text('Payment reminders'),
+              ),
             const SizedBox(height: 12),
             Text(branch.schedule, style: text.titleMedium),
             TextButton.icon(
