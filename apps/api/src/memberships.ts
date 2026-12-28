@@ -277,6 +277,58 @@ export class Memberships {
       return result;
     });
   }
+  dues(actor: string, branch: string, query: Record<string, unknown>) {
+    if (Object.keys(query).some((k) => k !== "after"))
+      throw new BadRequestException();
+    const after = planKey(query.after);
+    return this.run(actor, branch, async (tx, scope) => {
+      if (scope.role !== "owner") throw new ForbiddenException();
+      // Keep the count, total and page on one ledger snapshot. A settled
+      // cursor is still a valid anchor because membership dates never change.
+      const [result] = await tx.$queryRaw<
+        {
+          totalPaise: bigint;
+          count: number;
+          valid: boolean;
+          items: {
+            membership: Membership;
+            student: object;
+            duePaise: number;
+          }[];
+        }[]
+      >`
+        WITH terms AS (
+          SELECT ${columns} FROM fixed_membership
+          WHERE organization_id=${scope.org}::uuid AND branch_id=${branch}::uuid AND price_paise>0
+        ), unpaid AS (
+          SELECT t.id,t.start,t."pricePaise"-coalesce(p.paid,0) AS due
+          FROM terms t LEFT JOIN LATERAL (
+            SELECT sum(amount) AS paid FROM hall_cash WHERE membership_id=t.id
+          ) p ON true WHERE t."pricePaise">coalesce(p.paid,0)
+        ), anchor AS (SELECT start,id FROM terms WHERE id=${after}::uuid),
+        page AS (
+          SELECT * FROM unpaid WHERE ${after}::uuid IS NULL OR (start,id)>(SELECT start,id FROM anchor)
+          ORDER BY start,id LIMIT 26
+        )
+        SELECT coalesce(sum(due),0)::bigint AS "totalPaise",count(*)::int AS count,
+          ${after}::uuid IS NULL OR EXISTS(SELECT FROM anchor) AS valid,
+          coalesce((SELECT jsonb_agg(jsonb_build_object(
+            'membership',to_jsonb(t),'duePaise',page.due,
+            'student',jsonb_build_object('id',s.id,'name',s.name,'code',s.code,'archived',s.archived,'version',s.version)
+          ) ORDER BY page.start,page.id) FROM page JOIN terms t ON t.id=page.id
+          JOIN student_profile s ON s.id=t."studentId" AND s.branch_id=${branch}::uuid),'[]'::jsonb) AS items
+        FROM unpaid`;
+      if (!result.valid) throw new NotFoundException();
+      const items = result.items.slice(0, 25);
+      return {
+        items,
+        count: result.count,
+        totalPaise: Number(result.totalPaise),
+        next: result.items.length > 25 ? items[24].membership.id : null,
+      };
+    });
+  }
+
   history(actor: string, branch: string, student: string) {
     return this.run(actor, branch, async (tx, { org }) => {
       const [known] = await tx.$queryRaw<

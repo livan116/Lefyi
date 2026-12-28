@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lefyi/features/invoice.dart';
+import 'package:lefyi/features/dues.dart';
 import 'package:lefyi/features/student.dart';
 import 'package:lefyi/features/workspace.dart';
 
@@ -29,6 +30,40 @@ class BillingApi extends WorkspaceApi {
   }
 
   final refunds = <RefundEntry>[];
+  int duesReads = 0;
+  @override
+  Future<Dues> dues(String branch, {String? after}) async {
+    duesReads++;
+    return Dues({
+      'totalPaise': 49905,
+      'count': 1,
+      'next': null,
+      'items': [
+        {
+          'duePaise': 49905,
+          'student': {
+            'name': 'Test Student',
+            'id': 's',
+            'code': 'S1',
+            'version': 1,
+            'archived': false,
+          },
+          'membership': {
+            'id': 'm',
+            'seat': 'A1',
+            'start': '2026-12-01',
+            'endExclusive': '2026-12-08',
+            'opens': '08:00',
+            'closes': '11:00',
+            'status': 'scheduled',
+            'zone': 'Asia/Kolkata',
+            'pricePaise': 49905,
+          },
+        },
+      ],
+    });
+  }
+
   @override
   Future<HallInvoice> refund(
     String branch,
@@ -126,6 +161,36 @@ class BillingApi extends WorkspaceApi {
 }
 
 void main() {
+  testWidgets(
+    'owner opens an outstanding invoice and the list refreshes on return',
+    (tester) async {
+      final api = BillingApi();
+      addTearDown(api.dispose);
+      final branch = Branch({
+        'id': 'b',
+        'name': 'Central',
+        'organization': 'Hall',
+        'organizationId': 'o',
+        'role': 'owner',
+        'zone': 'Asia/Kolkata',
+        'version': 1,
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWithValue(api)],
+          child: MaterialApp(home: DuesPage(branch)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Due ₹499.05'), findsOneWidget);
+      await tester.tap(find.text('Test Student · S1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Balance and receipts'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(api.duesReads, 2);
+    },
+  );
   Future<BillingApi> open(
     WidgetTester tester,
     String role, {

@@ -716,6 +716,16 @@ class WorkspaceApi {
     return CollectionReport(response.data!);
   }
 
+  Future<Dues> dues(String branch, {String? after}) async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/students/dues',
+      options: _options,
+      cancelToken: _cancel,
+      queryParameters: {'after': ?after},
+    );
+    return Dues(r.data!);
+  }
+
   Future<BranchSummary> dashboard(String branch) async {
     final r = await _dio.get<Map<String, dynamic>>(
       'me/branches/$branch/dashboard',

@@ -73,6 +73,10 @@ The owner and reception home screen displays a timestamped branch snapshot. Rese
 
 The owner breakdown separates gross cash received, cash returned, net cash, manually matched UPI and simulated online credits. Each entry counts on its posting day in branch time, including refunds for earlier payments. Pending transfers and payments held for review do not count. These are collection figures, not recognized revenue.
 
+### Find unpaid invoices
+
+As Owner, open **View outstanding invoices** below the branch balance. The list includes unpaid and partially paid invoices, including future memberships. It shows up to 25 entries per page in order of first service date. The count and total cover all pages. Select an entry to review its current balance, receipts and payment history. Returning refreshes the list from the first page. A refund can put a previously settled invoice back on the list. An outstanding balance alone does not establish that payment is overdue.
+
 ### Review staff collections
 
 As Owner, open **Collections by date and staff** on the branch dashboard. The report opens on the last seven days including today. Pick up to 92 consecutive dates. Expand a collector to see cash received, cash returned, matched UPI and entry count. A refund appears against the person who recorded it. Matched UPI appears against the original reporter on the date of approval.

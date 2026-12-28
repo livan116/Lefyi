@@ -1648,6 +1648,89 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await t.test(
+    "outstanding invoices reconcile with the dashboard and only owners can inspect them",
+    async () => {
+      const root = path + "/" + branches[0].id;
+      const read = (token: string, query: object = {}, url = root) =>
+        http
+          .get(url + "/students/dues")
+          .set("Authorization", token)
+          .query(query);
+      await read(staff).expect(403);
+      await read(student).expect(403);
+      await read(owner, {}, path + "/" + lake).expect(404);
+      await read(owner, { after: "bad" }).expect(400);
+      await read(owner, { after: randomUUID() }).expect(404);
+      const response = await read(owner)
+        .expect(200)
+        .expect("Cache-Control", "no-store");
+      const { items, count, totalPaise, next } = response.body;
+      assert.doesNotMatch(response.text, /phone|reference|principal|demo:/);
+      assert.equal(count, 2);
+      assert.equal(next, null);
+      assert.equal(items[0].duePaise, 200);
+      assert.equal(items[1].duePaise, 49905);
+      assert.equal(totalPaise, 50105);
+      const finances = (
+        await http
+          .get(root + "/dashboard")
+          .set("Authorization", owner)
+          .expect(200)
+      ).body.finances;
+      assert.equal(totalPaise, finances.outstandingPaise);
+      const tail = (
+        await read(owner, { after: items[0].membership.id }).expect(200)
+      ).body;
+      assert.deepEqual(tail.items, [items[1]]);
+      assert.equal(tail.totalPaise, totalPaise);
+      const membershipUrl =
+        root + "/students/" + items[0].student.id + "/memberships";
+      const version = (await get(owner)).body.branches[0].version;
+      for (let i = 0; i < 24; i++) {
+        const start = new Date(Date.now() + (205 + i * 4) * 86400000)
+          .toISOString()
+          .slice(0, 10);
+        await http
+          .post(membershipUrl)
+          .set("Authorization", owner)
+          .set("Idempotency-Key", randomUUID())
+          .send({
+            planId: items[0].membership.planVersion,
+            seatId: null,
+            branchVersion: version,
+            start,
+          })
+          .expect(201);
+      }
+      const first = (await read(owner).expect(200)).body;
+      assert.equal(first.items.length, 25);
+      assert.equal(first.next, first.items[24].membership.id);
+      assert.equal(first.count, 26);
+      const second = (await read(owner, { after: first.next }).expect(200))
+        .body;
+      assert.equal(second.items.length, 1);
+      assert.equal(second.next, null);
+      assert.equal(second.totalPaise, first.totalPaise);
+      assert.equal(
+        new Set([...first.items, ...second.items].map((r) => r.membership.id))
+          .size,
+        26,
+      );
+      // Settling the last item of page one cannot invalidate the cursor.
+      await http
+        .post(membershipUrl + "/" + first.next + "/invoice/cash")
+        .set("Authorization", owner)
+        .set("Idempotency-Key", randomUUID())
+        .send({ amountPaise: 49905, expectedPaise: 49905 })
+        .expect(200);
+      const remaining = (await read(owner, { after: first.next }).expect(200))
+        .body;
+      assert.deepEqual(remaining.items, second.items);
+      assert.equal(remaining.count, 25);
+      assert.equal(remaining.totalPaise, first.totalPaise - 49905);
+    },
+  );
+  await t.test(
     "floating sessions assign one real seat and protect other profiles",
     async () => {
       const root = path + "/" + branches[0].id + "/students";

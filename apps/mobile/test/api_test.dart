@@ -243,6 +243,14 @@ void main() {
     );
     final metrics = await api.dashboard(id);
     expect(metrics.outstanding, greaterThanOrEqualTo(40000));
+    final dues = await api.dues(id);
+    expect(dues.total, metrics.outstanding);
+    final outstanding = dues.items.firstWhere(
+      (item) => item.membership.id == issued.id,
+    );
+    expect(outstanding.due, 41000);
+    expect(outstanding.student.id, billingProfile.id);
+    expect(outstanding.student.phone, isNull);
     expect(metrics.cashToday, isNotNull);
     expect(metrics.returnedToday, greaterThanOrEqualTo(0));
     expect(metrics.manualToday, greaterThanOrEqualTo(0));

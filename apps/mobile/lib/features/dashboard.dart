@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'workspace.dart';
 import 'report_page.dart';
+import 'dues.dart';
 import 'student.dart' show hallPrice;
 
 final dashboardProvider = FutureProvider.autoDispose
@@ -171,6 +172,19 @@ class Dashboard extends ConsumerWidget {
                   Text(
                     'Includes scheduled memberships',
                     style: theme.textTheme.bodySmall,
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: const Text('View outstanding invoices'),
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => DuesPage(branch),
+                        ),
+                      );
+                      if (context.mounted) ref.invalidate(provider);
+                    },
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.calendar_month),

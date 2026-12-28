@@ -14,6 +14,30 @@ class Student {
 
 typedef StudentPage = ({List<Student> items, String? next});
 
+class DueItem {
+  DueItem(Map<String, dynamic> data)
+    : student = Student(data['student'] as Map<String, dynamic>),
+      membership = Membership(data['membership'] as Map<String, dynamic>),
+      due = data['duePaise'] as int;
+  final Student student;
+  final Membership membership;
+  final int due;
+}
+
+class Dues {
+  Dues(Map<String, dynamic> data)
+    : items = (data['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(DueItem.new)
+          .toList(),
+      count = data['count'] as int,
+      total = data['totalPaise'] as int,
+      next = data['next'] as String?;
+  final int count, total;
+  final String? next;
+  final List<DueItem> items;
+}
+
 class Visit {
   Visit(Map<String, dynamic> data)
     : id = data['id'] as String,

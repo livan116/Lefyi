@@ -208,6 +208,18 @@ class StudentController {
     private collections: Collections,
     private attendance: Attendance,
   ) {}
+  @Get("dues")
+  async dues(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.memberships.dues(
+      await this.auth.verify(bearer(header)),
+      branch,
+      query,
+    );
+  }
   @Post(":student/attendance/:visit/correction")
   @HttpCode(200)
   async correction(

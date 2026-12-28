@@ -129,6 +129,44 @@ paths:
                 properties:
                   id: {type: string, format: uuid}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/dues:
+    get:
+      operationId: outstandingInvoices
+      description: Owner-only unpaid balances including scheduled terms. Ordered by first service date and membership ID. Totals cover the entire branch at the time of each query. No phone or payment references are returned.
+      parameters:
+        - {$ref: '#/components/parameters/Branch'}
+        - {in: query, name: after, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Outstanding balances, up to 25 per page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next, count, totalPaise]
+                properties:
+                  next: {type: [string, 'null'], format: uuid}
+                  count: {type: integer, minimum: 0}
+                  totalPaise: {type: integer, minimum: 0}
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [student, membership, duePaise]
+                      properties:
+                        duePaise: {type: integer, minimum: 1}
+                        membership: {$ref: '#/components/schemas/FixedWeek'}
+                        student:
+                          type: object
+                          required: [id, name, code, archived, version]
+                          properties:
+                            id: {type: string, format: uuid}
+                            name: {type: string}
+                            code: {type: string}
+                            archived: {type: boolean}
+                            version: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{id}/collections:
     get:
       operationId: branchCollections
