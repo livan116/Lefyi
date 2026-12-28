@@ -175,6 +175,14 @@ void main() {
     );
     expect(String.fromCharCodes(bytes), contains('Cash received INR 99.05'));
     final source = after.receipts.single.id;
+    final pdf = await api.receipt(
+      id,
+      billingProfile.id,
+      issued.id,
+      source,
+      pdf: true,
+    );
+    expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
     final refund = (
       key: source,
       receipt: source,
@@ -193,6 +201,10 @@ void main() {
     expect(replay.due, 41000);
     expect(replay.available(replay.receipts.single), 8905);
     expect(await api.receipt(id, billingProfile.id, issued.id, source), bytes);
+    expect(
+      await api.receipt(id, billingProfile.id, issued.id, source, pdf: true),
+      pdf,
+    );
     final metrics = await api.dashboard(id);
     expect(metrics.outstanding, greaterThanOrEqualTo(40000));
     expect(metrics.cashToday, isNotNull);

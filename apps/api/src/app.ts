@@ -17,6 +17,7 @@ import {
   ParseUUIDPipe,
   UnauthorizedException,
   HttpException,
+  StreamableFile,
   Inject,
 } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
@@ -395,17 +396,29 @@ class StudentController {
     @Param("student", uuid) student: string,
     @Param("membership", uuid) membership: string,
     @Param("receipt", uuid) receipt: string,
+    @Query("format") format: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const text = await this.collections.receipt(
+    if (format !== undefined && format !== "pdf" && format !== "text")
+      throw new BadRequestException();
+    const content = await this.collections.receipt(
       await this.auth.verify(bearer(header)),
       branch,
       student,
       membership,
       receipt,
+      format === "pdf",
     );
+    if (content === null) {
+      res.status(202).set("Retry-After", "1");
+      return { status: "pending" };
+    }
+    if (Buffer.isBuffer(content)) {
+      res.type("application/pdf").attachment("lefyi-" + receipt + ".pdf");
+      return new StreamableFile(content, { type: "application/pdf" });
+    }
     res.type("text/plain").attachment("lefyi-" + receipt + ".txt");
-    return text;
+    return content;
   }
   @Get(":student/memberships/:membership/invoice")
   async invoice(

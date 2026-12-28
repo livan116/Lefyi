@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "pg";
 import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { local } from "./local";
@@ -726,7 +727,7 @@ test("isolated directory and persistent preference", async (t) => {
       assert.equal(record.pricePaise, 49905);
       await t.test(
         "cash receipts are private, append only and serialized against the current due",
-        async () => {
+        async (t) => {
           const endpoint =
             root + "/" + profile.id + "/memberships/" + record.id + "/invoice";
           const view = (token: string, route = endpoint) =>
@@ -767,6 +768,46 @@ test("isolated directory and persistent preference", async (t) => {
             .expect("Cache-Control", "no-store");
           assert.match(copy.text, /Cash received INR 99\.05/);
           assert.match(copy.text, /Balance at issue INR 400\.00/);
+          await t.test(
+            "PDF worker stores one private download for concurrent payment retries",
+            async () => {
+              const url = file + "?format=pdf";
+              await view(student, file + "?format=html").expect(400);
+              await view(staff, url.replace(branches[0].id, lake)).expect(404);
+              await view(student, url.replace(profile.id, randomUUID())).expect(
+                404,
+              );
+              let response = await view(student, url);
+              for (let i = 0; response.status === 202 && i < 12; i++) {
+                assert.equal(response.headers["retry-after"], "1");
+                await pause(500);
+                response = await view(student, url);
+              }
+              assert.equal(response.status, 200);
+              assert.equal(response.headers["cache-control"], "no-store");
+              assert.match(
+                response.headers["content-type"],
+                /application\/pdf/,
+              );
+              assert.ok(
+                response.body.subarray(0, 5).equals(Buffer.from("%PDF-")),
+              );
+              assert.deepEqual(
+                (await view(owner, url).expect(200)).body,
+                response.body,
+              );
+              const documents = await admin.query(
+                "SELECT attempts FROM receipt_document WHERE receipt_id=$1",
+                [pair[0].body.receiptId],
+              );
+              assert.deepEqual(documents.rows, [{ attempts: 1 }]);
+              await assert.rejects(
+                store.db
+                  .$executeRaw`UPDATE receipt_document SET pdf=NULL WHERE false`,
+                /42501|permission denied/i,
+              );
+            },
+          );
           await view(student, file.replace(record.id, randomUUID())).expect(
             404,
           );
@@ -1808,6 +1849,26 @@ test("isolated directory and persistent preference", async (t) => {
       const { base, bin, port } = testCluster;
       const password = readFileSync(join(base, "local.key"), "utf8");
       const archive = join(base, "snapshot.dump");
+      for (let i = 0; i < 30; i++) {
+        if (
+          !(
+            await admin.query(
+              "SELECT 1 FROM receipt_document WHERE pdf IS NULL",
+            )
+          ).rowCount
+        )
+          break;
+        await pause(400);
+      }
+      assert.equal(
+        (await admin.query("SELECT 1 FROM receipt_document WHERE pdf IS NULL"))
+          .rowCount,
+        0,
+      );
+      assert.equal(
+        (await admin.query("SELECT 1 FROM receipt_document")).rowCount,
+        (await admin.query("SELECT 1 FROM hall_cash WHERE amount>0")).rowCount,
+      );
       const args = [
         "-h",
         "127.0.0.1",
@@ -1857,6 +1918,7 @@ test("isolated directory and persistent preference", async (t) => {
           "hall_transfer",
           "sandbox_order",
           "sandbox_event",
+          "receipt_document",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;
@@ -1864,6 +1926,11 @@ test("isolated directory and persistent preference", async (t) => {
           assert.deepEqual((await restored.query(sql)).rows, source, table);
         }
         await restored.query("SET ROLE lefyi_app");
+        assert.equal(
+          (await restored.query("SELECT receipt_id FROM receipt_document"))
+            .rowCount,
+          0,
+        );
         assert.equal(
           (await restored.query("SELECT id FROM student_profile")).rowCount,
           0,

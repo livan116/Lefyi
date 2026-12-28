@@ -367,15 +367,33 @@ class WorkspaceApi {
     String branch,
     String student,
     String membership,
-    String id,
-  ) async {
+    String id, {
+    bool pdf = false,
+  }) async {
     final options = _options..responseType = ResponseType.bytes;
-    final response = await _dio.get<List<int>>(
-      'me/branches/$branch/students/$student/memberships/$membership/invoice/receipts/$id',
-      options: options,
-      cancelToken: _cancel,
-    );
-    return Uint8List.fromList(response.data!);
+    final token = _cancel;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final response = await _dio.get<List<int>>(
+        'me/branches/$branch/students/$student/memberships/$membership/invoice/receipts/$id',
+        queryParameters: pdf ? {'format': 'pdf'} : null,
+        options: options,
+        cancelToken: token,
+      );
+      if (pdf && response.statusCode == 202) {
+        if (attempt == 4) break;
+        await Future<void>.delayed(const Duration(seconds: 1));
+        continue;
+      }
+      final bytes = response.data!;
+      if (pdf &&
+          (response.headers.value('content-type')?.split(';').first !=
+                  'application/pdf' ||
+              String.fromCharCodes(bytes.take(5)) != '%PDF-')) {
+        throw const FormatException('Invalid receipt');
+      }
+      return Uint8List.fromList(bytes);
+    }
+    throw const ReceiptPending();
   }
 
   Future<HallInvoice> refund(
@@ -707,6 +725,10 @@ class WorkspaceApi {
     clear();
     _dio.close(force: true);
   }
+}
+
+class ReceiptPending implements Exception {
+  const ReceiptPending();
 }
 
 const endpoint = String.fromEnvironment('LEFYI_API');

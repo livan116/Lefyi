@@ -3,8 +3,10 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
+import { type Receipt, clean, money } from "./receipt-pdf";
 
 type Payment = {
   key: string;
@@ -232,39 +234,25 @@ export class Collections {
     student: string,
     id: string,
     receipt: string,
+    pdf = false,
   ) {
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${actor},true)`;
-      const [row] = await tx.$queryRaw<
-        {
-          hall: string;
-          upi: boolean;
-          online: boolean;
-          branch: string;
-          plan: string;
-          invoice: string;
-          number: string;
-          amount: number;
-          due: number;
-          recorded: string;
-          first: string;
-          end: string;
-        }[]
+      const [document] = await tx.$queryRaw<
+        { snapshot: Receipt; bytes: Uint8Array | null; failed: boolean }[]
       >`
-        SELECT o.name AS hall,b.name AS branch,m.plan_name AS plan,m.invoice_number AS invoice,c.id AS number,c.amount,c.transfer_id IS NOT NULL AS upi,c.online_id IS NOT NULL AS online,
-        c.balance_before-c.amount AS due,to_char(c.recorded_at AT TIME ZONE m.zone,'YYYY-MM-DD HH24:MI:SS') AS recorded,
-        to_char(m.first_day,'YYYY-MM-DD') AS first,to_char(m.end_exclusive-1,'YYYY-MM-DD') AS end
-        FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
-        JOIN branch b ON b.id=m.branch_id JOIN organization o ON o.id=m.organization_id
-        WHERE c.id=${receipt}::uuid AND c.amount>0 AND m.id=${id}::uuid AND m.branch_id=${branch}::uuid AND m.student_id=${student}::uuid`;
-      if (!row) throw new NotFoundException();
-      const money = (value: number) =>
-        "INR " +
-        Math.floor(value / 100) +
-        "." +
-        String(value % 100).padStart(2, "0");
-      const clean = (value: string) =>
-        value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
+        SELECT d.snapshot,CASE WHEN ${pdf} THEN d.pdf END AS bytes,
+          d.attempts>=5 AND d.next_attempt<=now() AS failed
+        FROM receipt_document d JOIN hall_cash c ON c.id=d.receipt_id
+        JOIN fixed_membership m ON m.id=c.membership_id
+        WHERE c.id=${receipt}::uuid AND m.id=${id}::uuid AND m.branch_id=${branch}::uuid AND m.student_id=${student}::uuid`;
+      if (!document) throw new NotFoundException();
+      if (pdf) {
+        if (document.bytes) return Buffer.from(document.bytes);
+        if (document.failed) throw new ServiceUnavailableException();
+        return null;
+      }
+      const row = document.snapshot;
       return [
         row.online
           ? "LEFYI   /   SIMULATED ONLINE RECEIPT"

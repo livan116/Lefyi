@@ -659,12 +659,32 @@ paths:
       - {name: receipt, in: path, required: true, schema: {type: string, format: uuid}}
     get:
       operationId: downloadCashReceipt
+      parameters:
+        - name: format
+          in: query
+          schema: {type: string, enum: [text, pdf], default: text}
       responses:
         '200':
-          description: UTF-8 demo receipt showing the balance at issue
+          description: Private demo receipt showing the original balance at issue. Cash, matched manual UPI and simulated payments are distinguished.
           content:
             text/plain:
               schema: {type: string}
+            application/pdf:
+              schema: {type: string, format: binary}
+        '202':
+          description: PDF pending. Only retry the download, or request text immediately.
+          headers:
+            Retry-After:
+              schema: {type: integer, minimum: 1}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: pending}
+        '404': {description: No accessible receipt for this membership}
+        '503': {description: Document service unavailable}
         default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/memberships/{membership}/invoice/transfers:
     parameters:

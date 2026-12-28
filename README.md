@@ -97,7 +97,9 @@ As Owner or Staff, select **Students → Memberships → Balance and receipts** 
 
 After a timeout, use **Retry same entry** to reuse the original key. If you leave the screen, refresh and check the receipt history before entering anything else. A concurrent payment changes the balance and invalidates other submissions based on the old amount. The API rejects overpayment and permits partial payments. Cash totals exclude Lefyi subscription revenue.
 
-Select **Save receipt** below a cash entry to download a UTF-8 text copy. Choose a private destination. The copy contains the branch, plan, invoice and receipt numbers, amount, timestamp and balance immediately after that payment. It omits contact details. Saved copies remain on the device after sign-out.
+Select **Save PDF** or **Save text** below a payment. Choose a private destination. The copy includes the branch, plan, invoice and receipt numbers, amount, timestamp and balance immediately after that payment. Contact details and transfer references are omitted. Saved files remain on the device after sign-out. The embedded PDF fonts cover Latin and Devanagari. Use the UTF-8 text copy for other scripts.
+
+The payment transaction saves a receipt snapshot. Migration 027 backfills older payments using the historical ledger amount, time and balance, the membership plan and the hall and branch names at migration time. Refunds do not rewrite issued receipts. A separate worker renders each stored PDF outside the checkout transaction. If it is still preparing, wait briefly or use the text download. Rendering retries up to five times. A failed or interrupted render never requires entering the payment again.
 
 ### Review a manual UPI transfer
 

@@ -12,6 +12,7 @@ import { Workspaces } from "./workspaces";
 import { DemoIdentity } from "./identity";
 import { createApp } from "./app";
 import { Client } from "pg";
+import { Worker } from "node:worker_threads";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 
@@ -325,12 +326,39 @@ export async function local() {
         readFileSync("migrations/026_collection_report.sql", "utf8"),
       );
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.receipt_document') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(
+        readFileSync("migrations/027_receipt_documents.sql", "utf8"),
+      );
+    }
+    const renderKey = randomBytes(32).toString("hex");
+    await admin.query("ALTER ROLE lefyi_renderer PASSWORD '" + renderKey + "'");
     const password = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_app PASSWORD '" + password + "'");
     const store = new Workspaces(
       `postgresql://lefyi_app:${password}@127.0.0.1:${port}/postgres`,
     );
     const app = await createApp(store, auth);
+    const renderer = new Worker(join(__dirname, "receipt-worker.js"), {
+      workerData: {
+        host: "127.0.0.1",
+        port,
+        database: "postgres",
+        user: "lefyi_renderer",
+        password: renderKey,
+      },
+    });
+    renderer.on("error", () =>
+      console.error(
+        "Receipt worker unavailable. Pending payments remain queued.",
+      ),
+    );
     return {
       testCluster: test ? { base, bin, port } : undefined,
       admin,
@@ -338,6 +366,16 @@ export async function local() {
       app,
       async close() {
         await app.close();
+        if (renderer.threadId !== -1) {
+          await new Promise<void>((resolve) => {
+            const timeout = setTimeout(() => void renderer.terminate(), 5000);
+            renderer.once("exit", () => {
+              clearTimeout(timeout);
+              resolve();
+            });
+            renderer.postMessage("shutdown");
+          });
+        }
         await store.db.$disconnect();
         await admin.end();
         stop();

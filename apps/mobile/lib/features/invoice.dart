@@ -23,10 +23,10 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
   String? checkoutKey;
   String? error;
   bool busy = true;
-  bool exporting = false;
-  Future<void> exportReceipt(HallReceipt receipt) async {
-    if (exporting) return;
-    setState(() => exporting = true);
+  String? exporting;
+  Future<void> exportReceipt(HallReceipt receipt, {bool pdf = false}) async {
+    if (exporting != null) return;
+    setState(() => exporting = receipt.id);
     try {
       final bytes = await ref
           .read(apiProvider)
@@ -35,17 +35,28 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
             widget.student.id,
             widget.membership.id,
             receipt.id,
+            pdf: pdf,
           );
       if (!mounted) return;
       final saved = await FilePicker.saveFile(
-        fileName: 'lefyi-${receipt.id}.txt',
+        fileName: 'lefyi-${receipt.id}.${pdf ? "pdf" : "txt"}',
         bytes: bytes,
-        mimeType: 'text/plain',
+        mimeType: pdf ? 'application/pdf' : 'text/plain',
         dialogTitle: 'Save receipt',
       );
       if (mounted && saved != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Receipt saved.')));
+      }
+    } on ReceiptPending {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'PDF still preparing. Try again shortly or save the text receipt.',
+            ),
+          ),
+        );
       }
     } on Exception {
       if (mounted) {
@@ -58,7 +69,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
         );
       }
     } finally {
-      if (mounted) setState(() => exporting = false);
+      if (mounted) setState(() => exporting = null);
     }
   }
 
@@ -683,11 +694,29 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                           onPressed: () => recordRefund(bill, r),
                           child: const Text('Record cash refund'),
                         ),
-                      TextButton.icon(
-                        onPressed: exporting ? null : () => exportReceipt(r),
-                        icon: const Icon(Icons.download_outlined),
-                        label: const Text('Save receipt'),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: exporting != null
+                                ? null
+                                : () => exportReceipt(r, pdf: true),
+                            icon: const Icon(Icons.picture_as_pdf_outlined),
+                            label: const Text('Save PDF'),
+                          ),
+                          TextButton.icon(
+                            onPressed: exporting != null
+                                ? null
+                                : () => exportReceipt(r),
+                            icon: const Icon(Icons.download_outlined),
+                            label: const Text('Save text'),
+                          ),
+                        ],
                       ),
+                      if (exporting == r.id)
+                        const LinearProgressIndicator(
+                          semanticsLabel: 'Preparing receipt',
+                        ),
                       const Divider(),
                     ],
                   ),
