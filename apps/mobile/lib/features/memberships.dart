@@ -56,6 +56,51 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     return '${label(date)} at $opens to ${label(last)} at $closes IST';
   }
 
+  bool available(Membership m) =>
+      m.status != 'expired' &&
+      m.endExclusive.compareTo(dateLabel(today)) > 0 &&
+      !history.any(
+        (next) =>
+            next.renews == m.id || next.start.compareTo(m.endExclusive) >= 0,
+      );
+
+  Future<void> changeRequest(Membership m, String state) async {
+    final label = switch (state) {
+      'pending' => 'Send request',
+      'withdrawn' => 'Withdraw request',
+      _ => 'Decline request',
+    };
+    final dates = period(
+      DateTime.parse(m.endExclusive),
+      m.opens,
+      m.closes,
+      m.days,
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text('$label?'),
+        content: Text(
+          '${student.name} · ${m.planName}\n$dates\n${m.floating ? "Floating access" : "Seat ${m.seat}"} · ${hallPrice(m.pricePaise)}\n\n${state == "pending" ? "The current term must be paid in full. The owner reviews your request. No payment or reservation is made now. If approved, any new fee will appear on your invoice." : "This closes the request for this term. It cannot be reopened. Existing access stays unchanged."}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(label),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) {
+      await refresh(request: (term: m.id, state: state));
+    }
+  }
+
   Future<void> renew(Membership m) async {
     final first = DateTime.parse(m.endExclusive);
     final dates = period(first, m.opens, m.closes, m.days);
@@ -69,7 +114,11 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('Review renewal'),
+        title: Text(
+          m.renewalRequest == 'pending'
+              ? 'Review student request'
+              : 'Review renewal',
+        ),
         content: Text(
           '${student.name} · ${student.code}\n${m.planName} · ${m.days} sessions\n$dates\n$access\n\n$terms',
         ),
@@ -94,6 +143,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     WeeklySeat? choice,
     bool floating = false,
     Membership? renewal,
+    ({String term, String state})? request,
   }) async {
     if (!mounted) return;
     final api = ref.read(apiProvider);
@@ -104,7 +154,19 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
       seats = null;
     });
     try {
-      if (renewal != null) {
+      if (request != null) {
+        try {
+          await api.requestRenewal(
+            branch.id,
+            student.id,
+            request.term,
+            request.state,
+          );
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 409) rethrow;
+          error = 'Request unavailable. Check the current balance, dates and request status.';
+        }
+      } else if (renewal != null) {
         final key = keys.putIfAbsent(
           'renew/${renewal.id}',
           () => const Uuid().v4(),
@@ -412,18 +474,50 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                             ),
                             Text('${m.planName} · ${hallPrice(m.pricePaise)}'),
                             if (m.renews != null) const Text('Renewed term'),
-                            if (owner &&
-                                !stale &&
-                                m.endExclusive.compareTo(dateLabel(today)) >
-                                    0 &&
-                                !history.any(
-                                  (next) =>
-                                      next.renews == m.id ||
-                                      next.start.compareTo(m.endExclusive) >= 0,
-                                ))
+                            if (m.renewalRequest != null)
+                              Text(
+                                'Renewal request · ${m.renewalRequest == "pending" && !available(m) ? "closed" : m.renewalRequest}',
+                              ),
+                            if (branch.role == 'student' &&
+                                !student.archived &&
+                                available(m) &&
+                                m.renewalRequest == null &&
+                                m.endExclusive.compareTo(
+                                      dateLabel(
+                                        today.add(const Duration(days: 180)),
+                                      ),
+                                    ) <=
+                                    0)
+                              OutlinedButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => changeRequest(m, 'pending'),
+                                child: const Text('Request renewal'),
+                              ),
+                            if (owner && !stale && available(m))
                               OutlinedButton(
                                 onPressed: busy ? null : () => renew(m),
-                                child: const Text('Renew same plan'),
+                                child: Text(
+                                  m.renewalRequest == 'pending'
+                                      ? 'Review student request'
+                                      : 'Renew same plan',
+                                ),
+                              ),
+                            if (m.renewalRequest == 'pending' &&
+                                available(m) &&
+                                (owner || branch.role == 'student'))
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => changeRequest(
+                                        m,
+                                        owner ? 'declined' : 'withdrawn',
+                                      ),
+                                child: Text(
+                                  owner
+                                      ? 'Decline request'
+                                      : 'Withdraw request',
+                                ),
                               ),
                             if (m.invoiceNumber != null) ...[
                               SelectableText('Demo invoice ${m.invoiceNumber}'),

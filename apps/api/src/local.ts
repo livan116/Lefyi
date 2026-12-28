@@ -418,4 +418,15 @@ export async function applySchema(admin: Client) {
       readFileSync("migrations/031_reminder_review.sql", "utf8"),
     );
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.renewal_request') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/032_renewal_requests.sql", "utf8"),
+    );
+  }
 }

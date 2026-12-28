@@ -576,6 +576,20 @@ class WorkspaceApi {
     );
   }
 
+  Future<void> requestRenewal(
+    String branch,
+    String student,
+    String term,
+    String state,
+  ) async {
+    await _dio.put<Map<String, dynamic>>(
+      'me/branches/$branch/students/$student/memberships/$term/renewal-request',
+      data: {'state': state},
+      options: _options,
+      cancelToken: _cancel,
+    );
+  }
+
   Future<Membership> renew(
     Branch branch,
     String student,
@@ -589,6 +603,7 @@ class WorkspaceApi {
       data: {
         'branchVersion': branch.version,
         'allowCredit': previous.pricePaise > 0,
+        if (previous.renewalRequest == 'pending') 'approveRequest': true,
       },
       options: options,
       cancelToken: _cancel,
@@ -748,12 +763,21 @@ class WorkspaceApi {
     return result.data!['status'] as String;
   }
 
-  Future<RenewalPage> expiring(String branch, int days, {String? after}) async {
+  Future<RenewalPage> expiring(
+    String branch,
+    int days, {
+    String? after,
+    bool pending = false,
+  }) async {
     final r = await _dio.get<Map<String, dynamic>>(
       'me/branches/$branch/students/expiring',
       options: _options,
       cancelToken: _cancel,
-      queryParameters: {'days': days, 'after': ?after},
+      queryParameters: {
+        'days': days,
+        'after': ?after,
+        if (pending) 'pending': 'true',
+      },
     );
     final data = r.data!;
     return (

@@ -16,6 +16,7 @@ class RenewalsPage extends ConsumerStatefulWidget {
 
 class _RenewalsState extends ConsumerState<RenewalsPage> {
   int days = 7;
+  bool requests = false;
   RenewalPage? page;
   bool busy = false;
   String? error;
@@ -34,11 +35,17 @@ class _RenewalsState extends ConsumerState<RenewalsPage> {
     super.dispose();
   }
 
-  Future<void> load({int? range, String? next, bool back = false}) async {
+  Future<void> load({
+    int? range,
+    String? next,
+    bool back = false,
+    bool? pending,
+  }) async {
     if (!mounted || busy) return;
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {
       days = range ?? days;
+      requests = pending ?? requests;
       if (next != null) {
         cursors.add(next);
       } else if (back) {
@@ -53,7 +60,12 @@ class _RenewalsState extends ConsumerState<RenewalsPage> {
     try {
       page = await ref
           .read(apiProvider)
-          .expiring(widget.branch.id, days, after: cursors.last);
+          .expiring(
+            widget.branch.id,
+            days,
+            after: cursors.last,
+            pending: requests,
+          );
     } on DioException catch (e) {
       error = [401, 403, 404].contains(e.response?.statusCode)
           ? 'Check your account and branch access.'
@@ -95,9 +107,18 @@ class _RenewalsState extends ConsumerState<RenewalsPage> {
                 for (final d in [7, 30, 180])
                   ChoiceChip(
                     label: Text('$d days'),
-                    selected: d == days,
-                    onSelected: busy ? null : (_) => load(range: d),
+                    selected: !requests && d == days,
+                    onSelected: busy
+                        ? null
+                        : (_) => load(range: d, pending: false),
                   ),
+                ChoiceChip(
+                  label: const Text('Pending requests'),
+                  selected: requests,
+                  onSelected: busy
+                      ? null
+                      : (_) => load(range: 180, pending: true),
+                ),
               ],
             ),
             if (busy)
@@ -118,7 +139,9 @@ class _RenewalsState extends ConsumerState<RenewalsPage> {
               for (final row in data.items)
                 Card(
                   child: ListTile(
-                    title: Text('${row.student.name} · ${row.student.code}'),
+                    title: Text(
+                      '${row.student.name} · ${row.student.code}${row.membership.renewalRequest == "pending" ? "\nRenewal requested" : ""}',
+                    ),
                     subtitle: Text(
                       '${row.membership.planName}\nLast service date · ${dateLabel(DateTime.parse("${row.membership.endExclusive}T00:00Z").subtract(const Duration(days: 1)))}',
                     ),

@@ -613,6 +613,22 @@ class StudentController {
       student,
     );
   }
+  @Put(":student/memberships/:membership/renewal-request")
+  async requestRenewal(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) membership: string,
+    @Body() body: unknown,
+  ) {
+    return this.memberships.requestRenewal(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      membership,
+      body,
+    );
+  }
   @Post(":student/memberships/:membership/renewals")
   async renew(
     @Headers("authorization") header: string,

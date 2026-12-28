@@ -109,7 +109,9 @@ As Owner, open **Students → Memberships** and select **Renew same plan** on th
 
 On the owner dashboard, **Upcoming renewals** lists the last service dates in the next 7, 30 or 180 days, starting today in branch time. For overnight shifts this is the date the last shift starts. Scheduled terms are included. Archived students and terms with another membership already scheduled after them are excluded. Select a student to open membership history. Returning refreshes the list. Being listed does not guarantee seat availability or eligibility.
 
-For a priced renewal, **Approve credit and renew** explicitly grants access on credit and creates a separate unpaid invoice. No funds move. The new term requires the same valid plan, price and hours. Fixed seats must be available for every session. Floating renewals keep floating access and require separate bookings. A failed seat allocation rolls back the entire renewal. On a timeout, refresh history before retrying. Student self-service renewals are still pending.
+For a priced renewal, **Approve credit and renew** explicitly grants access on credit and creates a separate unpaid invoice. No funds move. The new term requires the same valid plan, price and hours. Fixed seats must be available for every session. Floating renewals keep floating access and require separate bookings. A failed seat allocation rolls back the entire renewal. On a timeout, refresh history before retrying. Students can request renewal for a settled final term ending within 180 days by choosing **Request renewal** in membership history. This sends the request to the owner without reserving a seat or charging a fee.
+
+As Owner, open **Upcoming renewals → Pending requests** and select the student. Choose **Review student request** to approve through the normal renewal flow, or **Decline request**. Students can withdraw before approval. Withdrawal and rejection close the request for that term. The student can refresh membership history to see the outcome and open the new invoice for sandbox payment. Automatic renewal upon verified payment remains pending.
 
 ### Record a sandbox cash payment
 

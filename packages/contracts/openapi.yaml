@@ -201,6 +201,7 @@ paths:
       parameters:
         - {$ref: '#/components/parameters/Branch'}
         - {in: query, name: days, schema: {type: integer, enum: [7, 30, 180], default: 7}}
+        - {in: query, name: pending, schema: {type: boolean, const: true}, description: Only return pending student renewal requests in this date range}
         - {in: query, name: after, schema: {type: string, format: uuid}}
       responses:
         '200':
@@ -890,6 +891,39 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/HallInvoice'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/renewal-request:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: changeRenewalRequest
+      description: Students request or withdraw for their own settled last term within 180 days. Owners may decline. One request per term. Approval uses the owner renewal endpoint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [state]
+              properties:
+                state: {type: string, enum: [pending, withdrawn, declined]}
+      responses:
+        '200':
+          description: Recorded state or identical retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state: {type: string, enum: [pending, withdrawn, declined]}
+        '400': {description: Invalid request}
+        '401': {description: Session required}
+        '403': {description: Role cannot make this change}
+        '404': {description: Branch or membership unavailable}
+        '409': {description: Request closed or term ineligible}
   /me/branches/{branch}/students/{student}/memberships/{membership}/renewals:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -911,6 +945,7 @@ paths:
               properties:
                 branchVersion: {type: integer, minimum: 1}
                 allowCredit: {type: boolean, description: Must be true for a priced term and false for a complimentary term}
+                approveRequest: {type: boolean, const: true, description: Required only when accepting a pending student request}
       responses:
         '201':
           description: New term or an identical retry
@@ -1092,6 +1127,7 @@ components:
         seat: {type: string}
         planVersion: {type: string}
         renews: {type: [string, 'null'], format: uuid, description: Previous membership when renewed}
+        renewalRequest: {type: [string, 'null'], enum: [pending, withdrawn, declined, approved, null], description: Request status in history and upcoming renewals}
         planName: {type: string}
         pricePaise: {type: integer, minimum: 0, maximum: 99999999}
         currency: {type: string, const: INR}

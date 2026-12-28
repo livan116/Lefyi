@@ -9,9 +9,48 @@ import 'package:material_ui/material_ui.dart';
 class AdmissionApi extends WorkspaceApi {
   AdmissionApi() : super('http://localhost/');
   final history = <Membership>[];
+  void seedRequest(String? state) {
+    final start = DateTime.now().toUtc().add(const Duration(days: 5));
+    history
+      ..clear()
+      ..add(
+        Membership({
+          'id': 'term',
+          'seat': 'A1',
+          'start': start.toIso8601String().substring(0, 10),
+          'endExclusive': start
+              .add(const Duration(days: 7))
+              .toIso8601String()
+              .substring(0, 10),
+          'opens': '20:00',
+          'closes': '06:00',
+          'zone': 'Asia/Kolkata',
+          'status': 'scheduled',
+          'pricePaise': 49905,
+          'renewalRequest': state,
+        }),
+      );
+  }
+
+  @override
+  Future<void> requestRenewal(
+    String branch,
+    String student,
+    String term,
+    String state,
+  ) async {
+    expect(term, 'term');
+    seedRequest(state);
+  }
+
   int loads = 0;
   @override
-  Future<RenewalPage> expiring(String branch, int days, {String? after}) async {
+  Future<RenewalPage> expiring(
+    String branch,
+    int days, {
+    String? after,
+    bool pending = false,
+  }) async {
     loads++;
     if (days == 7 || after != null) {
       return (
@@ -185,6 +224,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.loads, 5);
   });
+
+  testWidgets(
+    'student reviews, sends and withdraws without granting membership',
+    (tester) async {
+      final api = await open(tester, 'student');
+      api.seedRequest(null);
+      await tester.tap(find.byTooltip('Refresh'));
+      await tester.pumpAndSettle();
+      Future<void> press(String label) async {
+        final target = find.text(label).last;
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await press('Request renewal');
+      expect(find.textContaining('No payment or reservation'), findsOneWidget);
+      await press('Cancel');
+      expect(api.history.single.renewalRequest, isNull);
+      await press('Request renewal');
+      await press('Send request');
+      expect(api.history.single.renewalRequest, 'pending');
+      expect(find.text('Renew same plan'), findsNothing);
+      await press('Withdraw request');
+      await press('Withdraw request');
+      expect(api.history.single.renewalRequest, 'withdrawn');
+      expect(find.text('Request renewal'), findsNothing);
+    },
+  );
 
   testWidgets('student cannot grant a complimentary membership', (
     tester,

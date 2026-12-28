@@ -79,6 +79,11 @@ void main() {
     expect(next.floating, isTrue);
     expect(next.days, initial.days);
     final upcoming = await api.expiring(id, 180);
+    final requests = await api.expiring(id, 180, pending: true);
+    expect(
+      requests.items.every((row) => row.membership.renewalRequest == 'pending'),
+      isTrue,
+    );
     expect(upcoming.items.any((r) => r.membership.id == initial.id), isFalse);
     if (DateTime.parse('${next.endExclusive}T00:00Z')
         .isAfter(DateTime.now().toUtc().add(const Duration(days: 1)))) {

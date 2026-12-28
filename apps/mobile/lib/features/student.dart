@@ -210,6 +210,7 @@ class Membership {
   Membership(Map<String, dynamic> data)
     : id = data['id'] as String,
       renews = data['renews'] as String?,
+      renewalRequest = data['renewalRequest'] as String?,
       seat = data['seat'] as String,
       start = data['start'] as String,
       endExclusive = data['endExclusive'] as String,
@@ -223,6 +224,7 @@ class Membership {
       pricePaise = data['pricePaise'] as int;
   final bool floating;
   final String? renews;
+  final String? renewalRequest;
   final String planName;
   final String? invoiceNumber;
   int get days =>

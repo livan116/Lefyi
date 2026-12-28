@@ -334,10 +334,43 @@ export class Memberships {
       return { enabled: true, items };
     });
   }
+  requestRenewal(
+    actor: string,
+    branch: string,
+    student: string,
+    term: string,
+    body: unknown,
+  ) {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Object.keys(body).join(",") !== "state"
+    )
+      throw new BadRequestException();
+    const { state } = body as Record<string, unknown>;
+    if (
+      typeof state !== "string" ||
+      !["pending", "withdrawn", "declined"].includes(state)
+    )
+      throw new BadRequestException();
+    return this.run(actor, branch, async (tx, scope) => {
+      if (scope.role !== (state === "declined" ? "owner" : "student"))
+        throw new ForbiddenException();
+      const [result] = await tx.$queryRaw<
+        { state: string }[]
+      >`SELECT change_renewal_request(${branch}::uuid,${student}::uuid,${term}::uuid,${state}::text) AS state`;
+      if (result.state === "denied") throw new NotFoundException();
+      if (result.state !== state) throw new ConflictException();
+      return result;
+    });
+  }
   expiring(actor: string, branch: string, query: Record<string, unknown>) {
     const days = query.days ?? "7";
     if (
-      Object.keys(query).some((k) => k !== "days" && k !== "after") ||
+      Object.keys(query).some(
+        (k) => k !== "days" && k !== "after" && k !== "pending",
+      ) ||
+      (query.pending !== undefined && query.pending !== "true") ||
       typeof days !== "string" ||
       !["7", "30", "180"].includes(days)
     )
@@ -352,7 +385,7 @@ export class Memberships {
         }[]
       >`
       WITH terms AS NOT MATERIALIZED (
-        SELECT ${columns}, first_day, end_exclusive, (now() AT TIME ZONE zone)::date AS today
+        SELECT ${columns}, (SELECT state FROM renewal_request WHERE membership_id=fixed_membership.id) AS "renewalRequest", first_day, end_exclusive, (now() AT TIME ZONE zone)::date AS today
         FROM fixed_membership WHERE branch_id=${branch}::uuid AND organization_id=${scope.org}::uuid
       ), anchor AS (SELECT end_exclusive,id FROM terms WHERE id=${after}::uuid),
       page AS (
@@ -360,6 +393,7 @@ export class Memberships {
           jsonb_build_object('id',s.id,'name',s.name,'code',s.code,'version',s.version,'archived',false) AS student
         FROM terms m JOIN student_profile s ON s.id=m."studentId" AND s.branch_id=${branch}::uuid
         WHERE NOT s.archived AND m.status <> 'expired'
+          AND (NOT ${query.pending === "true"}::boolean OR m."renewalRequest"='pending')
           AND m.end_exclusive > m.today AND m.end_exclusive <= m.today + ${Number(days)}::int
           AND NOT EXISTS (SELECT FROM terms n WHERE n."studentId"=m."studentId" AND n.first_day>=m.end_exclusive)
           AND (${after}::uuid IS NULL OR (m.end_exclusive,m.id)>(SELECT end_exclusive,id FROM anchor))
@@ -435,7 +469,7 @@ export class Memberships {
       if (!known) throw new NotFoundException();
       return tx.$queryRaw<
         Membership[]
-      >`SELECT ${columns} FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid ORDER BY first_day DESC LIMIT 25`;
+      >`SELECT ${columns}, (SELECT state FROM renewal_request WHERE membership_id=fixed_membership.id) AS "renewalRequest" FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid ORDER BY first_day DESC LIMIT 25`;
     });
   }
 
@@ -458,14 +492,21 @@ export class Memberships {
  WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND id=${student}::uuid FOR UPDATE`;
       if (!profile) throw new NotFoundException();
       let term = admission;
+      let reviewing = false;
       if (renews) {
         if (
           !body ||
           typeof body !== "object" ||
-          Object.keys(body).sort().join(",") !== "allowCredit,branchVersion"
+          ![
+            "allowCredit,branchVersion",
+            "allowCredit,approveRequest,branchVersion",
+          ].includes(Object.keys(body).sort().join(","))
         )
           throw new BadRequestException();
         const { allowCredit, branchVersion } = body as Record<string, unknown>;
+        if ("approveRequest" in body && body.approveRequest !== true)
+          throw new BadRequestException();
+        reviewing = "approveRequest" in body;
         if (
           typeof allowCredit !== "boolean" ||
           typeof branchVersion !== "number" ||
@@ -502,6 +543,13 @@ export class Memberships {
         )
           throw new ConflictException();
         return prior;
+      }
+      if (renews) {
+        const [request] = await tx.$queryRaw<
+          { state: string }[]
+        >`SELECT state FROM renewal_request WHERE membership_id=${renews}::uuid`;
+        if (reviewing !== (request?.state === "pending"))
+          throw new ConflictException();
       }
       if (
         profile.archived ||

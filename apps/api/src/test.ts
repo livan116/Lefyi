@@ -378,8 +378,34 @@ test("isolated directory and persistent preference", async (t) => {
         first.body,
       );
       assert.deepEqual((await history(linked.id).expect(200)).body, [
-        first.body,
+        { ...first.body, renewalRequest: null },
       ]);
+      const requestUrl =
+        base +
+        "/" +
+        linked.id +
+        "/memberships/" +
+        first.body.id +
+        "/renewal-request";
+      const change = (state: string) =>
+        http.put(requestUrl).set("Authorization", student).send({ state });
+      await change("pending").expect(200);
+      await change("withdrawn").expect(200);
+      await change("withdrawn").expect(200);
+      await change("pending").expect(409);
+      await http
+        .post(
+          base +
+            "/" +
+            linked.id +
+            "/memberships/" +
+            first.body.id +
+            "/renewals",
+        )
+        .set("Authorization", owner)
+        .set("Idempotency-Key", randomUUID())
+        .send({ branchVersion, allowCredit: false, approveRequest: true })
+        .expect(409);
       await history(second.id).expect(404);
       await save(owner, second.id, randomUUID(), {
         ...input,
@@ -1636,11 +1662,53 @@ test("isolated directory and persistent preference", async (t) => {
       assert.ok(
         !(await expiring(owner, {}).expect(200)).text.includes(original.id),
       );
+      const request = (token: string, state: string, id = original.id) =>
+        http
+          .put(root + "/" + id + "/renewal-request")
+          .set("Authorization", token)
+          .send({ state });
+      await request(staff, "pending").expect(403);
+      await request(owner, "pending").expect(403);
+      await request(student, "declined").expect(403);
+      await request(student, "approved").expect(400);
+      await request(student, "pending", randomUUID()).expect(404);
+      await request(student, "pending", terms[1].id).expect(409);
+      await Promise.all([
+        request(student, "pending").expect(200),
+        request(student, "pending").expect(200),
+      ]);
+      const stateFor = async (token: string) =>
+        (
+          await http.get(root).set("Authorization", token).expect(200)
+        ).body.find((m: { id: string }) => m.id === original.id).renewalRequest;
+      assert.equal(await stateFor(student), "pending");
+      const requests = () =>
+        expiring(owner, { days: 180, pending: "true" }).expect(200);
+      assert.equal((await requests()).body.items.length, 1);
+      assert.equal(await stateFor(staff), null);
+      assert.equal(
+        (await expiring(owner).expect(200)).body.items.find(
+          (row: { membership: { id: string } }) =>
+            row.membership.id === original.id,
+        ).membership.renewalRequest,
+        "pending",
+      );
+      await renew(owner).expect(409);
       const key = randomUUID();
       const [a, b] = await Promise.all([
-        renew(owner, original.id, key).expect(201),
-        renew(owner, original.id, key).expect(201),
+        renew(owner, original.id, key, {
+          ...body,
+          approveRequest: true,
+        }).expect(201),
+        renew(owner, original.id, key, {
+          ...body,
+          approveRequest: true,
+        }).expect(201),
       ]);
+      assert.equal(await stateFor(student), "approved");
+      assert.deepEqual((await requests()).body.items, []);
+      await request(student, "withdrawn").expect(409);
+      await request(owner, "declined").expect(409);
       assert.deepEqual(a.body, b.body);
       assert.equal(a.body.renews, original.id);
       const upcoming = (await expiring(owner).expect(200)).body.items.map(
@@ -1677,6 +1745,54 @@ test("isolated directory and persistent preference", async (t) => {
         ).body.duePaise;
       assert.equal(await balance(original.id), 0);
       assert.equal(await balance(a.body.id), 49905);
+    },
+  );
+  await t.test(
+    "declining a student renewal leaves access unchanged",
+    async () => {
+      const branch = (await get(owner)).body.branches.find(
+        (b: { id: string }) => b.id === branches[0].id,
+      );
+      const base = path + "/" + branch.id + "/students";
+      const profile = (
+        await http
+          .post(base + "/search")
+          .set("Authorization", owner)
+          .send({})
+          .expect(200)
+      ).body.items.find((p: { code: string }) => p.code === "DEMO-001");
+      const history = base + "/" + profile.id + "/memberships";
+      const start = new Date(Date.now() + 169 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const term = (
+        await http
+          .post(history)
+          .set("Authorization", owner)
+          .set("Idempotency-Key", randomUUID())
+          .send({ branchVersion: branch.version, start, seatId: null })
+          .expect(201)
+      ).body;
+      const read = async () =>
+        (await http.get(history).set("Authorization", student).expect(200))
+          .body;
+      const before = await read();
+      const change = (token: string, state: string) =>
+        http
+          .put(history + "/" + term.id + "/renewal-request")
+          .set("Authorization", token)
+          .send({ state });
+      await change(student, "pending").expect(200);
+      await change(owner, "declined").expect(200);
+      await change(owner, "declined").expect(200);
+      await change(student, "pending").expect(409);
+      const after = await read();
+      assert.deepEqual(
+        after,
+        before.map((m: { id: string }) =>
+          m.id === term.id ? { ...m, renewalRequest: "declined" } : m,
+        ),
+      );
     },
   );
   await t.test(
@@ -2357,6 +2473,7 @@ test("isolated directory and persistent preference", async (t) => {
           "receipt_document",
           "reminder_preference",
           "fee_reminder",
+          "renewal_request",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;
