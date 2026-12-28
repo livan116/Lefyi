@@ -448,6 +448,11 @@ class StudentController {
   ) {
     const nonce = await uuid.transform(key, { type: "custom" });
     if (!nonce) throw new BadRequestException();
+    if (
+      !(this.auth instanceof DemoIdentity) &&
+      (body as { method?: string } | null)?.method === "sandbox"
+    )
+      throw new BadRequestException();
     return this.collections.invoice(
       await this.auth.verify(bearer(header)),
       branch,

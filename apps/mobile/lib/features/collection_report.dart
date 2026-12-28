@@ -51,7 +51,7 @@ class CollectionReport {
 
   Uint8List csv() {
     final output = StringBuffer(
-      'Branch day,Collector,Entries,Cash INR,Refunds INR,Matched UPI INR,Net excluding simulator INR,Simulated INR\r\n',
+      'Branch day,Collector,Entries,Cash INR,Refunds INR,Net manual UPI INR,Net excluding simulator INR,Net simulated INR\r\n',
     );
     String money(int n) =>
         "${n < 0 ? '-' : ''}${n.abs() ~/ 100}.${(n.abs() % 100).toString().padLeft(2, '0')}";

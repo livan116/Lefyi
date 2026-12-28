@@ -87,6 +87,8 @@ class HallReceipt {
 typedef RefundEntry = ({
   String key,
   String receipt,
+  String method,
+  String? reference,
   int amount,
   int expected,
   String reason,
@@ -97,8 +99,8 @@ const refundReasons = {
   'wrong_invoice': 'Wrong invoice',
 };
 
-class CashRefund {
-  CashRefund(Map<String, dynamic> data)
+class PaymentRefund {
+  PaymentRefund(Map<String, dynamic> data)
     : id = data['id'] as String,
       receipt = data['receiptId'] as String,
       amount = data['amountPaise'] as int,
@@ -132,7 +134,7 @@ class HallInvoice {
       due = data['duePaise'] as int,
       refunds = (data['refunds'] as List? ?? [])
           .cast<Map<String, dynamic>>()
-          .map(CashRefund.new)
+          .map(PaymentRefund.new)
           .toList(),
       transfers = (data['transfers'] as List? ?? [])
           .cast<Map<String, dynamic>>()
@@ -145,13 +147,12 @@ class HallInvoice {
   final String number;
   final int total, paid, due;
   final List<HallReceipt> receipts;
-  final List<CashRefund> refunds;
-  int available(HallReceipt r) => r.manualUpi || r.simulated
-      ? 0
-      : r.amount -
-            refunds
-                .where((e) => e.receipt == r.id)
-                .fold<int>(0, (sum, e) => sum + e.amount);
+  final List<PaymentRefund> refunds;
+  int available(HallReceipt r) =>
+      r.amount -
+      refunds
+          .where((e) => e.receipt == r.id)
+          .fold<int>(0, (sum, e) => sum + e.amount);
   final List<TransferReport> transfers;
 }
 

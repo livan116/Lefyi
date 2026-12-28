@@ -117,7 +117,7 @@ export class Collections {
       >`
        SELECT coalesce(sum(c.amount) FILTER(WHERE c.amount>0),0) AS amount,coalesce(-sum(c.amount) FILTER(WHERE c.amount<0),0) AS refunded,
        (count(*) FILTER(WHERE c.amount>0))::int AS count FROM hall_cash c JOIN fixed_membership m ON m.id=c.membership_id
-       WHERE m.branch_id=${branch}::uuid AND c.transfer_id IS NULL AND c.online_id IS NULL AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
+       WHERE m.branch_id=${branch}::uuid AND c.transfer_id IS NULL AND c.online_id IS NULL AND c.return_method IS NULL AND c.recorded_at>=${day}::date::timestamp AT TIME ZONE ${access.zone}
         AND c.recorded_at<(${day}::date+1)::timestamp AT TIME ZONE ${access.zone}`;
       const cashPaise = Number(total.amount);
       const data = edit?.body as Record<string, unknown> | undefined;
@@ -299,13 +299,20 @@ export class Collections {
       if (payment?.refund) {
         if (bill.role !== "owner") throw new ForbiddenException();
         const body = payment.body;
-        if (
-          !body ||
-          typeof body !== "object" ||
-          Object.keys(body).sort().join(",") !==
-            "amountPaise,expectedPaise,reason"
-        )
-          throw new BadRequestException();
+        if (!body || typeof body !== "object") throw new BadRequestException();
+        const { method = "cash", reference } = body as Record<string, unknown>;
+        const fields = Object.keys(body).sort().join(",");
+        const valid =
+          method === "cash"
+            ? fields === "amountPaise,expectedPaise,reason"
+            : method === "manual_upi"
+              ? fields ===
+                  "amountPaise,expectedPaise,method,reason,reference" &&
+                typeof reference === "string" &&
+                /^[0-9]{12}$/.test(reference)
+              : method === "sandbox" &&
+                fields === "amountPaise,expectedPaise,method,reason";
+        if (!valid) throw new BadRequestException();
         const { amountPaise, expectedPaise, reason } = body as Record<
           string,
           unknown
@@ -318,7 +325,7 @@ export class Collections {
           throw new BadRequestException();
         const [result] = await tx.$queryRaw<
           { id: string | null }[]
-        >`SELECT refund_cash(${branch}::uuid,${student}::uuid,${id}::uuid,${payment.refund}::uuid,${payment.key}::uuid,${payment.trace}::uuid,${amountPaise}::int,${expectedPaise}::int,${reason}::text) AS id`;
+        >`SELECT refund_receipt(${branch}::uuid,${student}::uuid,${id}::uuid,${payment.refund}::uuid,${payment.key}::uuid,${payment.trace}::uuid,${amountPaise}::int,${expectedPaise}::int,${reason}::text,${method}::text,${reference ?? null}::text) AS id`;
         if (!result.id) throw new ConflictException();
         refundId = result.id;
       } else if (payment?.transfer) {
@@ -351,6 +358,7 @@ export class Collections {
             canSimulate: boolean;
           } | null;
           refunds: {
+            method: "cash" | "manual_upi" | "sandbox";
             id: string;
             receiptId: string;
             amountPaise: number;
@@ -381,7 +389,7 @@ export class Collections {
           'method',CASE WHEN online_id IS NOT NULL THEN 'sandbox' WHEN transfer_id IS NULL THEN 'cash' ELSE 'manual_upi' END) ORDER BY recorded_at DESC,id)
           FROM hall_cash WHERE membership_id=${id}::uuid AND amount>0),'[]'::jsonb) AS receipts,
         coalesce((SELECT jsonb_agg(jsonb_build_object(
-          'id',id,'receiptId',reverses,'amountPaise',-amount,'balancePaise',balance_before-amount,'reason',refund_reason,'recordedAt',recorded_at)
+          'id',id,'receiptId',reverses,'method',coalesce(return_method,'cash'),'amountPaise',-amount,'balancePaise',balance_before-amount,'reason',refund_reason,'recordedAt',recorded_at)
           ORDER BY recorded_at DESC,id) FROM hall_cash WHERE membership_id=${id}::uuid AND amount<0),'[]'::jsonb) AS refunds,
         coalesce((SELECT jsonb_agg(jsonb_build_object(
           'id',id,'amountPaise',amount,'reference',reference,'reportedAt',reported_at,

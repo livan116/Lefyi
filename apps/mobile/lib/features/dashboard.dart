@@ -160,11 +160,11 @@ class Dashboard extends ConsumerWidget {
                   Text('Net cash today · ${hallPrice(summary.cashToday!)}'),
                   if (summary.manualToday != null)
                     Text(
-                      'Manually matched UPI today · ${hallPrice(summary.manualToday!)}',
+                      'Net manual UPI today · ${hallPrice(summary.manualToday!)}',
                     ),
                   if (summary.simulatedToday != null)
                     Text(
-                      'Simulated online today · ${hallPrice(summary.simulatedToday!)}',
+                      'Net simulated online today · ${hallPrice(summary.simulatedToday!)}',
                     ),
                   const Divider(),
                   Text('Outstanding · ${hallPrice(summary.outstanding!)}'),

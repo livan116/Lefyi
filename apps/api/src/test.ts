@@ -1461,6 +1461,119 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await t.test(
+    "owner reversals for matched UPI and sandbox credits preserve the drawer and original PDFs",
+    async () => {
+      const branch = branches[0].id;
+      const root = path + "/" + branch;
+      const dashboard = async () =>
+        (
+          await http
+            .get(root + "/dashboard")
+            .set("Authorization", owner)
+            .expect(200)
+        ).body.finances;
+      const before = await dashboard();
+      const sources = await admin.query(
+        "SELECT * FROM hall_cash WHERE branch_id=$1 AND (transfer_id IS NOT NULL OR online_id IS NOT NULL) AND amount IN (30000,19805)",
+        [branch],
+      );
+      assert.equal(sources.rowCount, 2);
+      for (const row of sources.rows) {
+        const method = row.transfer_id ? "manual_upi" : "sandbox";
+        const url =
+          root +
+          "/students/" +
+          row.student_id +
+          "/memberships/" +
+          row.membership_id +
+          "/invoice/receipts/" +
+          row.id;
+        const read = async () =>
+          (
+            await http
+              .get(url + "?format=pdf")
+              .set("Authorization", owner)
+              .expect(200)
+          ).body;
+        const original = await read();
+        const body = {
+          method,
+          amountPaise: 100,
+          expectedPaise: row.amount,
+          reason: "duplicate",
+          ...(row.transfer_id ? { reference: "000000951002" } : {}),
+        };
+        const send = (token: string, key = randomUUID(), data: object = body) =>
+          http
+            .post(url + "/refunds")
+            .set("Authorization", token)
+            .set("Idempotency-Key", key)
+            .send(data);
+        await send(staff).expect(403);
+        await send(student).expect(403);
+        await send(owner, randomUUID(), { ...body, reference: "bad" }).expect(
+          400,
+        );
+        await send(owner, randomUUID(), {
+          ...body,
+          amountPaise: row.amount + 1,
+        }).expect(409);
+        const nonce = randomUUID();
+        const [a, b] = await Promise.all([
+          send(owner, nonce).expect(200),
+          send(owner, nonce).expect(200),
+        ]);
+        assert.equal(a.body.refundId, b.body.refundId);
+        assert.equal(
+          a.body.refunds.find((f: { id: string }) => f.id === a.body.refundId)
+            .method,
+          method,
+        );
+        assert.doesNotMatch(JSON.stringify(a.body), /000000951002/);
+        await send(owner, nonce, { ...body, amountPaise: 101 }).expect(409);
+        await send(owner).expect(409);
+        if (row.transfer_id)
+          await send(owner, randomUUID(), {
+            ...body,
+            expectedPaise: row.amount - 100,
+          }).expect(409);
+        assert.deepEqual(await read(), original);
+      }
+      const after = await dashboard();
+      assert.deepEqual(after, {
+        ...before,
+        outstandingPaise: before.outstandingPaise + 200,
+        manualTodayPaise: before.manualTodayPaise - 100,
+        simulatedTodayPaise: before.simulatedTodayPaise - 100,
+      });
+      const today = (
+        await admin.query(
+          "SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date::text AS day",
+        )
+      ).rows[0].day;
+      const daily = (
+        await http
+          .get(root + "/collections")
+          .query({ from: today, to: today })
+          .set("Authorization", owner)
+          .expect(200)
+      ).body.rows;
+      for (const [field, total] of [
+        ["manualPaise", after.manualTodayPaise],
+        ["simulatedPaise", after.simulatedTodayPaise],
+        ["returnedPaise", after.returnedTodayPaise],
+      ]) {
+        assert.equal(
+          daily.reduce(
+            (n: number, r: Record<string, number>) => n + r[field],
+            0,
+          ),
+          total,
+        );
+      }
+    },
+  );
+  await t.test(
     "floating sessions assign one real seat and protect other profiles",
     async () => {
       const root = path + "/" + branches[0].id + "/students";

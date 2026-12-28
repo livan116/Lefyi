@@ -143,9 +143,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       retryRefund = null;
       if (refund != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Cash refund recorded. Balance updated.'),
-          ),
+          const SnackBar(content: Text('Refund recorded. Balance updated.')),
         );
       }
       retryTransfer = null;
@@ -170,7 +168,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
         error = 'Test payment status unknown. Refresh the invoice and check the receipts before trying again.';
       } else if (refund != null) {
         retryRefund = refund;
-        error = 'Refund unconfirmed. Check the history or retry the same entry. Do not return cash again.';
+        error = 'Refund unconfirmed. Check the history or retry the same entry. Do not repeat the payment return.';
       } else if (action != null) {
         retryTransfer = action;
         error = 'Transfer update unconfirmed. Retry with the same details or refresh to check its status.';
@@ -293,6 +291,15 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
 
   Future<void> recordRefund(HallInvoice bill, HallReceipt receipt) async {
     final available = bill.available(receipt);
+    final upi = receipt.manualUpi;
+    final simulated = receipt.simulated;
+    final method = upi
+        ? 'manual_upi'
+        : simulated
+        ? 'sandbox'
+        : 'cash';
+    final channel = upi ? 'UPI' : 'cash';
+    String? reference;
     final key = GlobalKey<FormState>();
     String? reason;
     int value = 0;
@@ -300,7 +307,13 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('Record a cash refund'),
+        title: Text(
+          upi
+              ? 'Record a UPI refund'
+              : simulated
+              ? 'Simulate online refund'
+              : 'Record a cash refund',
+        ),
         content: Form(
           key: key,
           child: Column(
@@ -308,9 +321,31 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Refundable · ${hallPrice(available)}'),
+              if (upi) ...[
+                const Text(
+                  'Record an existing UPI return. Use a fictional 12-digit refund reference in this demo.',
+                ),
+                TextFormField(
+                  decoration: const InputDecoration(
+                    labelText: 'Refund reference',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (input) {
+                    reference = input?.trim();
+                    return RegExp(r'^[0-9]{12}$').hasMatch(reference ?? '')
+                        ? null
+                        : 'Enter 12 digits.';
+                  },
+                ),
+              ],
+              if (simulated) const Text('Simulation only. No money moves.'),
               TextFormField(
-                decoration: const InputDecoration(
-                  labelText: 'Cash returned (₹)',
+                decoration: InputDecoration(
+                  labelText: upi
+                      ? 'UPI returned (₹)'
+                      : simulated
+                      ? 'Test refund (₹)'
+                      : 'Cash returned (₹)',
                   errorMaxLines: 3,
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
@@ -355,9 +390,17 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('Confirm cash returned?'),
+        title: Text(
+          simulated
+              ? 'Confirm simulated refund?'
+              : 'Confirm $channel returned?',
+        ),
         content: Text(
-          '${widget.student.name} · ${widget.student.code}\nReceipt R-${receipt.id}\n${refundReasons[reason]} · ${hallPrice(value)}\n\nThis records cash already returned. The balance due increases by ${hallPrice(value)}. The original receipt and membership stay in place. This entry is permanent.',
+          '${widget.student.name} · ${widget.student.code}\nReceipt R-${receipt.id}\n${refundReasons[reason]} · ${hallPrice(value)}\n\n${simulated
+              ? 'This reverses the simulated credit only.'
+              : upi
+              ? 'This records UPI already returned under reference $reference.'
+              : 'This records cash already returned.'} The balance due increases by ${hallPrice(value)}. The original receipt and membership stay in place. This entry is permanent.',
         ),
         actions: [
           TextButton(
@@ -366,7 +409,13 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('I returned the cash'),
+            child: Text(
+              simulated
+                  ? 'Simulate refund'
+                  : upi
+                  ? 'I returned via UPI'
+                  : 'I returned the cash',
+            ),
           ),
         ],
       ),
@@ -375,6 +424,8 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
       await load(null, null, (
         key: const Uuid().v4(),
         receipt: receipt.id,
+        method: method,
+        reference: reference,
         amount: value,
         expected: available,
         reason: reason!,
@@ -681,18 +732,23 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                         Text(
                           'Refunded ${hallPrice(f.amount)} · ${visitTime(f.recorded)} IST',
                         ),
-                        Text(refundReasons[f.reason] ?? 'Cash refund'),
+                        Text(refundReasons[f.reason] ?? 'Refund'),
                         SelectableText('Refund F-${f.id}'),
                       ],
-                      if (!r.simulated &&
-                          !r.manualUpi &&
-                          bill.available(r) == 0)
-                        const Text('Fully refunded'),
+                      if (bill.available(r) == 0) const Text('Fully refunded'),
                       if (widget.branch.role == 'owner' &&
+                          (!r.simulated ||
+                              ref.read(apiProvider).sandboxEnabled) &&
                           bill.available(r) > 0)
                         OutlinedButton(
                           onPressed: () => recordRefund(bill, r),
-                          child: const Text('Record cash refund'),
+                          child: Text(
+                            r.manualUpi
+                                ? 'Record UPI refund'
+                                : r.simulated
+                                ? 'Simulate online refund'
+                                : 'Record cash refund',
+                          ),
                         ),
                       Wrap(
                         spacing: 8,

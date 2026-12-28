@@ -161,8 +161,8 @@ paths:
                         entries: {type: integer, minimum: 1}
                         cashPaise: {type: integer, minimum: 0}
                         returnedPaise: {type: integer, minimum: 0}
-                        manualPaise: {type: integer, minimum: 0}
-                        simulatedPaise: {type: integer, minimum: 0}
+                        manualPaise: {type: integer, description: Matched UPI less UPI refunds posted that day}
+                        simulatedPaise: {type: integer, description: Simulated credits less simulated refunds posted that day}
         '400': {description: Invalid dates or period}
         '401': {description: Invalid session}
         '404': {description: Branch unavailable to this owner}
@@ -192,8 +192,8 @@ paths:
                     properties:
                       cashTodayPaise: {type: integer, description: Cash received minus cash returned today. Can be negative.}
                       returnedTodayPaise: {type: integer, minimum: 0, description: Cash refunds recorded today}
-                      manualTodayPaise: {type: integer, minimum: 0, description: Manual UPI matched today}
-                      simulatedTodayPaise: {type: integer, minimum: 0, description: Simulated online credits posted today}
+                      manualTodayPaise: {type: integer, description: Net manual UPI today including returns}
+                      simulatedTodayPaise: {type: integer, description: Net simulated credits today including returns}
                       outstandingPaise: {type: integer, minimum: 0}
                   active: {type: integer, minimum: 0}
         default: {$ref: '#/components/responses/Error'}
@@ -635,7 +635,7 @@ paths:
       - {$ref: '#/components/parameters/RequestKey'}
     post:
       operationId: recordCashRefund
-      description: Owner records cash already returned. A reversal increases the invoice balance without changing the membership. Retry with the same key and body. Stale amounts and non-cash receipts return 409.
+      description: Owner records cash or UPI already returned or reverses simulated credits in demo mode. Omit method for cash. Use the original payment channel. A reversal increases the invoice balance without changing the membership. Retry with the same key and body. Stale amounts, channel mismatches and duplicate UPI return references return 409.
       requestBody:
         required: true
         content:
@@ -644,7 +644,16 @@ paths:
               type: object
               additionalProperties: false
               required: [amountPaise, expectedPaise, reason]
+              oneOf:
+                - not: {anyOf: [{required: [method]}, {required: [reference]}]}
+                - required: [method, reference]
+                  properties: {method: {const: manual_upi}}
+                - required: [method]
+                  properties: {method: {const: sandbox}}
+                  not: {required: [reference]}
               properties:
+                method: {type: string, enum: [manual_upi, sandbox]}
+                reference: {type: string, pattern: '^[0-9]{12}$', writeOnly: true}
                 amountPaise: {type: integer, minimum: 1, maximum: 99999999}
                 expectedPaise: {type: integer, minimum: 1, maximum: 99999999, description: Amount still refundable on the original receipt}
                 reason: {type: string, enum: [duplicate, wrong_amount, wrong_invoice]}
@@ -1016,8 +1025,9 @@ components:
                 type: array
                 items:
                   type: object
-                  required: [id, receiptId, amountPaise, balancePaise, recordedAt, reason]
+                  required: [id, receiptId, amountPaise, balancePaise, recordedAt, reason, method]
                   properties:
+                    method: {type: string, enum: [cash, manual_upi, sandbox]}
                     id: {type: string, format: uuid}
                     receiptId: {type: string, format: uuid}
                     amountPaise: {type: integer, minimum: 1}

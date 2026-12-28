@@ -189,6 +189,8 @@ void main() {
       amount: 1000,
       expected: 9905,
       reason: 'wrong_amount',
+      method: 'cash',
+      reference: null,
     );
     final corrected = await api.refund(
       id,
@@ -344,9 +346,20 @@ void main() {
       await send(order.id, 'reconcile');
       final settled = await send(order.id, 'reconcile');
       expect(settled.checkout!.state, 'captured');
-      expect(settled.due, 0);
+      expect(settled.due, settled.refunds.isEmpty ? 0 : 125);
       expect(settled.receipts.single.simulated, isTrue);
-      expect(settled.available(settled.receipts.single), 0);
+      final reversed = await api.refund(id, student.id, bill, (
+        key: '08e9d5e8-5daa-481f-a728-9fe372b500ed',
+        receipt: settled.receipts.single.id,
+        method: 'sandbox',
+        reference: null,
+        amount: 125,
+        expected: 25000,
+        reason: 'wrong_amount',
+      ));
+      expect(reversed.available(reversed.receipts.single), 24875);
+      expect(reversed.due, 125);
+      expect(reversed.refunds.length, 1);
       await api.logout();
     },
     skip: endpoint.isEmpty ? 'Requires the local demo API' : false,
@@ -417,7 +430,19 @@ void main() {
         body: <String, Object>{'transferId': item.id, 'decision': 'matched'},
       ));
       expect(reviewed.receipts.single.manualUpi, isTrue);
-      expect(reviewed.due, 12500);
+      expect(reviewed.due, reviewed.refunds.isEmpty ? 12500 : 12600);
+      final reversed = await api.refund(id, student.id, bill, (
+        key: '68e9d5e8-5daa-481f-a728-9fe372b500ed',
+        receipt: reviewed.receipts.single.id,
+        method: 'manual_upi',
+        reference: '000000042002',
+        amount: 100,
+        expected: 12500,
+        reason: 'duplicate',
+      ));
+      expect(reversed.available(reversed.receipts.single), 12400);
+      expect(reversed.due, 12600);
+      expect(reversed.refunds.length, 1);
       expect(reviewed.transfers.single.status, 'matched');
       await api.logout();
     },

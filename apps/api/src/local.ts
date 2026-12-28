@@ -337,6 +337,17 @@ export async function local() {
         readFileSync("migrations/027_receipt_documents.sql", "utf8"),
       );
     }
+    if (
+      !(
+        await admin.query(
+          "SELECT to_regclass('public.upi_return_reference') AS installed",
+        )
+      ).rows[0].installed
+    ) {
+      await admin.query(
+        readFileSync("migrations/028_payment_returns.sql", "utf8"),
+      );
+    }
     const renderKey = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_renderer PASSWORD '" + renderKey + "'");
     const password = randomBytes(32).toString("hex");

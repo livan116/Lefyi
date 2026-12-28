@@ -100,10 +100,10 @@ export class Workspaces {
             'outstandingPaise',coalesce(sum(m.price_paise-coalesce(p.paid,0)),0))
           FROM fixed_membership m LEFT JOIN LATERAL (
             SELECT sum(c.amount) AS paid,
-             -sum(c.amount) FILTER(WHERE c.amount<0 AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS returned,
-             sum(c.amount) FILTER(WHERE c.transfer_id IS NOT NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS manual,
-             sum(c.amount) FILTER(WHERE c.online_id IS NOT NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS simulated,
-             sum(c.amount) FILTER(WHERE c.transfer_id IS NULL AND c.online_id IS NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS today
+             -sum(c.amount) FILTER(WHERE c.amount<0 AND c.return_method IS NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS returned,
+             sum(c.amount) FILTER(WHERE (c.transfer_id IS NOT NULL OR c.return_method='manual_upi') AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS manual,
+             sum(c.amount) FILTER(WHERE (c.online_id IS NOT NULL OR c.return_method='sandbox') AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS simulated,
+             sum(c.amount) FILTER(WHERE c.transfer_id IS NULL AND c.online_id IS NULL AND c.return_method IS NULL AND c.recorded_at>=date_trunc('day',statement_timestamp(),b.zone)) AS today
             FROM hall_cash c WHERE c.membership_id=m.id
           ) p ON true
           WHERE m.branch_id=b.id AND m.organization_id=b.organization_id AND m.price_paise>0

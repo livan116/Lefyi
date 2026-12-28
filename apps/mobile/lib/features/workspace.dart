@@ -412,6 +412,8 @@ class WorkspaceApi {
         'amountPaise': entry.amount,
         'expectedPaise': entry.expected,
         'reason': entry.reason,
+        if (entry.method != 'cash') 'method': entry.method,
+        if (entry.reference != null) 'reference': entry.reference,
       },
     );
     return HallInvoice(result.data!);

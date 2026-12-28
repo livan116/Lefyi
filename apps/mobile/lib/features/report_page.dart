@@ -156,7 +156,7 @@ class _ReportPageState extends ConsumerState<ReportPage> {
                 const SizedBox(height: 20),
                 Text('By collector', style: theme.textTheme.titleMedium),
                 const Text(
-                  'UPI is credited to the reporter when matched. Refunds appear under the person who recorded them.',
+                  'UPI is credited to the reporter when matched. Cash and UPI refunds appear under the person who recorded them.',
                 ),
                 for (final entry in data.byCollector.entries)
                   ExpansionTile(
@@ -195,8 +195,8 @@ class _ReportPageState extends ConsumerState<ReportPage> {
   List<Widget> details(CollectionTotals v) => [
     Text('Cash received · ${hallPrice(v.cash)}'),
     Text('Cash returned · ${hallPrice(v.returned)}'),
-    Text('Matched UPI · ${hallPrice(v.manual)}'),
-    Text('Simulated online · ${hallPrice(v.simulated)}'),
+    Text('Net manual UPI · ${hallPrice(v.manual)}'),
+    Text('Net simulated online · ${hallPrice(v.simulated)}'),
     Text('Ledger entries · ${v.entries}'),
   ];
 }

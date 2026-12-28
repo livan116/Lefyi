@@ -77,7 +77,7 @@ The owner breakdown separates gross cash received, cash returned, net cash, manu
 
 As Owner, open **Collections by date and staff** on the branch dashboard. The report opens on the last seven days including today. Pick up to 92 consecutive dates. Expand a collector to see cash received, cash returned, matched UPI and entry count. A refund appears against the person who recorded it. Matched UPI appears against the original reporter on the date of approval.
 
-Net collections equal cash received minus cash returned plus matched UPI. The online simulator is separate. Pending transfers, drawer expenses and withdrawals do not change this figure. Use **Save daily CSV** to refresh permissions and save one row per posting day and collector in INR. The CSV omits login identifiers, student details and transfer references. Treat it as private financial data.
+Net collections equal cash received plus matched UPI minus cash and UPI refunds. The online simulator shows credits less simulated refunds separately. A day can have negative net collections when earlier payments are returned. Pending transfers, drawer expenses and withdrawals do not change this figure. Use **Save daily CSV** to refresh permissions and save one row per posting day and collector in INR. The CSV omits login identifiers, student details and transfer references. Treat it as private financial data.
 
 ### Check student profiles
 
@@ -123,7 +123,13 @@ Simulated receipts stay out of cash totals and cannot be refunded as cash. The l
 
 As Owner, choose **Record cash refund** below the original cash receipt. Enter the amount already returned in the demo and select the reason. Review the student, receipt and amount before confirming. The app records a permanent reversal, leaves the original receipt intact and increases the outstanding balance. Membership dates and seat reservations stay unchanged. The owner dashboard shows cash received minus refunds since branch-local midnight. Refunds count on the day of return, even for an older payment.
 
-If the connection fails, retry the same entry or refresh the invoice and check the refund history. Do not return cash twice. Only cash receipts support refunds. The demo has no transfer reversal or online refund provider.
+If the connection fails, retry the same entry or refresh the invoice and check the refund history. Do not return the payment twice.
+
+### Record UPI and simulated refunds
+
+As Owner, select **Record UPI refund** below a matched transfer. Use a unique fictional 12-digit reference for a refund already made outside the demo. Check the reference and amount before confirming. The app never sends a UPI payment. The reference stays out of the invoice, receipts and reports.
+
+For an already credited simulated receipt, choose **Simulate online refund**. This records a test reversal only. Both options allow partial or full refunds up to the remaining refundable amount. The outstanding balance increases, the original receipt stays unchanged and the cash drawer is unaffected. Only uncredited payments held for review use **Return held test payment**.
 
 ### Close a day
 

@@ -10,6 +10,7 @@ class BillingApi extends WorkspaceApi {
   BillingApi() : super('http://localhost/');
   final entries = <CashEntry>[];
   bool showReceipt = false;
+  String method = 'cash';
   @override
   bool sandboxEnabled = false;
   String? outcome;
@@ -109,7 +110,7 @@ class BillingApi extends WorkspaceApi {
             'id': 'original',
             'amountPaise': 9905,
             'balancePaise': 40000,
-            'method': 'cash',
+            'method': method,
             'recordedAt': '2026-12-01T10:00:00Z',
           },
         if (cash != null)
@@ -244,6 +245,47 @@ void main() {
     expect(find.text('Fully refunded'), findsOneWidget);
     expect(find.text('Record cash refund'), findsNothing);
   });
+  testWidgets(
+    'UPI refund requires a reference and preserves it after a timeout',
+    (tester) async {
+      final api = BillingApi()
+        ..showReceipt = true
+        ..method = 'manual_upi';
+      addTearDown(api.dispose);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 960);
+      addTearDown(tester.view.reset);
+      await open(tester, 'owner', fixture: api);
+      Future<void> press(String label) async {
+        final f = find.text(label);
+        await tester.ensureVisible(f);
+        await tester.pumpAndSettle();
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Record cash refund'), findsNothing);
+      await press('Record UPI refund');
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.last, '99.05');
+      await press('Reason');
+      await press('Duplicate payment');
+      await press('Review refund');
+      expect(find.text('Enter 12 digits.'), findsOneWidget);
+      await tester.enterText(fields.first, '000000000023');
+      await press('Review refund');
+      expect(api.refunds, isEmpty);
+      await press('I returned via UPI');
+      await press('Retry refund entry');
+      expect(api.refunds.first, api.refunds.last);
+      expect(api.refunds.last.method, 'manual_upi');
+      expect(api.refunds.last.reference, '000000000023');
+      expect(find.text('Fully refunded'), findsOneWidget);
+    },
+  );
   testWidgets('student has read-only invoice access', (tester) async {
     await open(tester, 'student');
     expect(find.text('₹499.05'), findsOneWidget);
