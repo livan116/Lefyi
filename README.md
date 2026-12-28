@@ -91,6 +91,12 @@ In a configured branch, open Students → Memberships on a student as Owner. New
 
 The sandbox accepts ₹0 through ₹999999.99 per plan. The total is stored in integer paise. Confirming a positive-fee admission generates a unique demo invoice reference and a single line in membership history. The plan and amount are fixed at admission. The hall fee is separate from Lefyi subscription billing. No tax or discount is applied.
 
+### Renew a membership
+
+As Owner, open **Students → Memberships** and select **Renew same plan** on the latest eligible term. Review the student, dates, seat or floating access and price. The previous invoice must be settled. The app schedules the next block of sessions starting on the first service date after the original term, including for overnight shifts. The first session must start on a future service date. Use a new admission for a different seat, changed plan or a gap.
+
+For a priced renewal, **Approve credit and renew** explicitly grants access on credit and creates a separate unpaid invoice. No funds move. The new term requires the same valid plan, price and hours. Fixed seats must be available for every session. Floating renewals keep floating access and require separate bookings. A failed seat allocation rolls back the entire renewal. On a timeout, refresh history before retrying. Student self-service renewals are still pending.
+
 ### Record a sandbox cash payment
 
 As Owner or Staff, select **Students → Memberships → Balance and receipts** on a priced membership. Enter the cash received, select **Record cash** and review the student, amount and remaining balance before confirming. Each confirmed entry creates one permanent demo receipt. A linked student can view the same receipt under **My profile → My membership**. Use synthetic data only. The demo cannot process real money or issue tax documents.

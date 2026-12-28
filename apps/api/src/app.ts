@@ -515,6 +515,28 @@ class StudentController {
       student,
     );
   }
+  @Post(":student/memberships/:membership/renewals")
+  async renew(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) membership: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.memberships.admit(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      nonce,
+      res.get("X-Request-Id")!,
+      body,
+      membership.toLowerCase(),
+    );
+  }
   @Post(":student/memberships")
   async admit(
     @Headers("authorization") header: string,

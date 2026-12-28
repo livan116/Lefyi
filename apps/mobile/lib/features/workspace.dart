@@ -576,6 +576,26 @@ class WorkspaceApi {
     );
   }
 
+  Future<Membership> renew(
+    Branch branch,
+    String student,
+    Membership previous,
+    String key,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/${branch.id}/students/$student/memberships/${previous.id}/renewals',
+      data: {
+        'branchVersion': branch.version,
+        'allowCredit': previous.pricePaise > 0,
+      },
+      options: options,
+      cancelToken: _cancel,
+    );
+    return Membership(response.data!);
+  }
+
   Future<Membership> admit(
     Branch branch,
     String student,

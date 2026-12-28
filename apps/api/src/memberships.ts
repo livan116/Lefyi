@@ -46,6 +46,7 @@ type Access = {
   closes: string;
 };
 type Membership = {
+  renews: string | null;
   invoiceNumber: string | null;
   id: string;
   studentId: string;
@@ -63,7 +64,7 @@ type Membership = {
 const columns = Prisma.sql`id,student_id AS "studentId",seat_id AS "seatId",seat_label AS seat,plan_name AS "planName",plan_version AS "planVersion",price_paise AS "pricePaise",
  to_char(first_day,'YYYY-MM-DD') AS start,to_char(end_exclusive,'YYYY-MM-DD') AS "endExclusive",
  to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes,zone,
- invoice_number AS "invoiceNumber",currency,discount_paise AS "discountPaise",tax_paise AS "taxPaise",
+ renews,invoice_number AS "invoiceNumber",currency,discount_paise AS "discountPaise",tax_paise AS "taxPaise",
  CASE WHEN now() < ((first_day+opens) AT TIME ZONE zone) THEN 'scheduled'
  WHEN now() >= ((end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone) THEN 'expired'
  ELSE 'active' END AS status`;
@@ -295,8 +296,9 @@ export class Memberships {
     key: string,
     requestId: string,
     body: unknown,
+    renews: string | null = null,
   ) {
-    const { start, seatId, branchVersion, planId } = admissionInput(body);
+    const admission = renews ? null : admissionInput(body);
     return this.run(actor, branch, async (tx, scope) => {
       const { org } = scope;
       if (scope.role !== "owner") throw new ForbiddenException();
@@ -305,12 +307,45 @@ export class Memberships {
       >`SELECT archived FROM student_profile
  WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND id=${student}::uuid FOR UPDATE`;
       if (!profile) throw new NotFoundException();
+      let term = admission;
+      if (renews) {
+        if (
+          !body ||
+          typeof body !== "object" ||
+          Object.keys(body).sort().join(",") !== "allowCredit,branchVersion"
+        )
+          throw new BadRequestException();
+        const { allowCredit, branchVersion } = body as Record<string, unknown>;
+        if (
+          typeof allowCredit !== "boolean" ||
+          typeof branchVersion !== "number" ||
+          !Number.isSafeInteger(branchVersion) ||
+          branchVersion < 1
+        )
+          throw new BadRequestException();
+        const [source] = await tx.$queryRaw<
+          Membership[]
+        >`SELECT ${columns} FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid AND id=${renews}::uuid`;
+        if (!source) throw new NotFoundException();
+        if (allowCredit !== source.pricePaise > 0)
+          throw new ConflictException();
+        term = {
+          start: source.endExclusive,
+          seatId: source.seatId,
+          planId:
+            source.planVersion === "pilot-week-v1" ? null : source.planVersion,
+          branchVersion,
+        };
+      }
+      if (!term) throw new BadRequestException();
+      const { start, seatId, branchVersion, planId } = term;
       const [prior] = await tx.$queryRaw<
         Membership[]
       >`SELECT ${columns} FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND actor=${actor} AND request_key=${key}::uuid`;
       if (prior) {
         if (
           prior.studentId !== student.toLowerCase() ||
+          prior.renews !== renews ||
           prior.seatId !== seatId ||
           prior.start !== start ||
           prior.planVersion !== (planId ?? "pilot-week-v1")
@@ -347,8 +382,8 @@ export class Memberships {
       );
       const [saved] = await tx.$queryRaw<
         Membership[]
-      >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id,plan_id,plan_name)
- SELECT organization_id,id,${student}::uuid,${seatId}::uuid,${seat.label},${plan.id},${plan.pricePaise}::int,${start}::date,${start}::date+${plan.days}::int,${plan.opens}::time,${plan.closes}::time,zone,${actor},${key}::uuid,${requestId}::uuid,${planId}::uuid,${plan.name}
+      >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id,plan_id,plan_name,renews)
+ SELECT organization_id,id,${student}::uuid,${seatId}::uuid,${seat.label},${plan.id},${plan.pricePaise}::int,${start}::date,${start}::date+${plan.days}::int,${plan.opens}::time,${plan.closes}::time,zone,${actor},${key}::uuid,${requestId}::uuid,${planId}::uuid,${plan.name},${renews}::uuid
  FROM branch WHERE id=${branch}::uuid AND organization_id=${org}::uuid
  ON CONFLICT DO NOTHING RETURNING ${columns}`;
       if (!saved) throw new ConflictException();

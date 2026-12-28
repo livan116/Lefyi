@@ -9,6 +9,32 @@ class AdmissionApi extends WorkspaceApi {
   AdmissionApi() : super('http://localhost/');
   final history = <Membership>[];
   @override
+  Future<Membership> renew(
+    Branch branch,
+    String student,
+    Membership previous,
+    String key,
+  ) async {
+    final next = Membership({
+      'id': 'renewal',
+      'renews': previous.id,
+      'seat': previous.seat,
+      'start': previous.endExclusive,
+      'endExclusive': DateTime.parse(previous.endExclusive)
+          .add(const Duration(days: 7))
+          .toIso8601String()
+          .substring(0, 10),
+      'opens': '20:00',
+      'closes': '06:00',
+      'zone': 'Asia/Kolkata',
+      'status': 'scheduled',
+      'pricePaise': 0,
+    });
+    history.insert(0, next);
+    return next;
+  }
+
+  @override
   Future<List<Membership>> memberships(String branch, String student) async =>
       history.toList();
   final catalog = <ShiftPlan>[];
@@ -157,5 +183,12 @@ void main() {
     await press('Confirm admission');
     expect(api.history.length, 1);
     expect(find.text('Seat A1 · scheduled'), findsOneWidget);
+    await press('Renew same plan');
+    await press('Cancel');
+    expect(api.history.length, 1);
+    await press('Renew same plan');
+    await press('Confirm renewal');
+    expect(api.history.first.renews, api.history.last.id);
+    expect(api.history.first.start, api.history.last.endExclusive);
   });
 }

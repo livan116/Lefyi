@@ -86,3 +86,9 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] Migration 028 adds owner-recorded manual UPI returns and simulated reversals of credited demo payments. All three methods support partial returns, idempotent retries and remaining balance checks. Only cash affects the register. Daily reports and CSV values show net UPI and net simulator credits.
 - [x] 29 API tests, Flutter analysis, 37 Flutter tests and the live role walkthrough passed. Tests cover duplicate submission, protected return references, stable receipt PDFs, matched UPI reversal, simulated reversal and drawer isolation.
 - [ ] Hosted provider integration, real provider refunds and further financial reports remain open. Fiscal numbering and tax treatment require review before commercial use.
+
+## Mobile renewals and collections · 28 December 2026
+
+- [x] Migration 029 links each renewal to one previous term for the same student and branch. The owner must approve credit for priced terms. The original invoice must be settled and the server rechecks the plan, opening hours, dates, closures and every fixed seat session. Floating access carries forward without session reservations.
+- [x] 31 backend tests, 37 Flutter tests, a second run of all six live HTTP scenarios, the role walkthrough and the USB Android build passed. Concurrent renewal retries returned one invoice and three overnight reservations. The Flutter flow renewed floating access on the persistent database. Student-initiated paid renewals remain open.
+- [x] [Hosted PDF checks](https://github.com/livan116/Lefyi/actions/runs/52195685683) passed. The next hosted run at 5792917 found a PDF readiness race in the refund test. The test now waits on HTTP 202 before comparing stored bytes. Fixed migration 022 detection after migration 028 replaced the original function and added a populated-database regression test.

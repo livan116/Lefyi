@@ -48,6 +48,40 @@ void main() {
       'days': 3,
     }, planKey);
     expect((await api.plans(id)).singleWhere((p) => p.id == plan.id).days, 3);
+    final renewalStudent =
+        (await api.students(
+          id,
+          query: 'TEST-RENEW',
+          archived: false,
+        )).items.where((s) => s.code == 'TEST-RENEW').firstOrNull ??
+        await api.createStudent(
+          id,
+          'TEST-RENEW',
+          'Test Renewal',
+          null,
+          const Uuid().v4(),
+        );
+    final terms = await api.memberships(id, renewalStudent.id);
+    final initial =
+        terms.where((m) => m.renews == null).firstOrNull ??
+        await api.admit(
+          branch,
+          renewalStudent.id,
+          null,
+          dateLabel(DateTime.now().toUtc().add(const Duration(days: 78))),
+          const Uuid().v4(),
+          planId: plan.id,
+        );
+    const renewKey = 'b33b7cf7-5855-41c5-851b-dbf2bad8d0f3';
+    final next = await api.renew(branch, renewalStudent.id, initial, renewKey);
+    expect(next.renews, initial.id);
+    expect(next.start, initial.endExclusive);
+    expect(next.floating, isTrue);
+    expect(next.days, initial.days);
+    expect(
+      (await api.renew(branch, renewalStudent.id, initial, renewKey)).id,
+      next.id,
+    );
     final day = DateTime.now()
         .toUtc()
         .add(const Duration(days: 22))

@@ -56,7 +56,45 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
     return '${label(date)} at $opens to ${label(last)} at $closes IST';
   }
 
-  Future<void> refresh({WeeklySeat? choice, bool floating = false}) async {
+  Future<void> renew(Membership m) async {
+    final first = DateTime.parse(m.endExclusive);
+    final dates = period(first, m.opens, m.closes, m.days);
+    final access = m.floating
+        ? 'Floating access. Book each session separately.'
+        : 'Seat ${m.seat} for every session.';
+    final terms = m.pricePaise > 0
+        ? 'The current term must be paid in full. Approving credit reserves access now and creates a new invoice for ${hallPrice(m.pricePaise)}. No payment is taken.'
+        : 'This term is complimentary.';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Review renewal'),
+        content: Text(
+          '${student.name} · ${student.code}\n${m.planName} · ${m.days} sessions\n$dates\n$access\n\n$terms',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              m.pricePaise > 0 ? 'Approve credit and renew' : 'Confirm renewal',
+            ),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) await refresh(renewal: m);
+  }
+
+  Future<void> refresh({
+    WeeklySeat? choice,
+    bool floating = false,
+    Membership? renewal,
+  }) async {
     if (!mounted) return;
     final api = ref.read(apiProvider);
     setState(() {
@@ -66,7 +104,20 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
       seats = null;
     });
     try {
-      if (choice != null || floating) {
+      if (renewal != null) {
+        final key = keys.putIfAbsent(
+          'renew/${renewal.id}',
+          () => const Uuid().v4(),
+        );
+        try {
+          final saved = await api.renew(branch, student.id, renewal, key);
+          notice = 'Renewal confirmed from ${saved.start}.';
+          day = null;
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 409) rethrow;
+          error = 'Renewal unavailable. Check the previous balance, current plan, seat availability and existing renewals.';
+        }
+      } else if (choice != null || floating) {
         final token = keys.putIfAbsent(
           '$start/${choice?.id}/${plan?.id}',
           () => const Uuid().v4(),
@@ -119,7 +170,9 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         409 => 'Refresh the branch to check the current plan and hours.',
         429 => 'Try again in a minute.',
         _ =>
-          (choice != null || floating) && notice == null
+          renewal != null && notice == null
+              ? 'Renewal unconfirmed. Refresh history before retrying.'
+              : (choice != null || floating) && notice == null
               ? 'Admission unconfirmed. Refresh the history before retrying.'
               : 'Cannot refresh memberships. Check your connection.',
       };
@@ -358,6 +411,20 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                               'Daily · ${m.opens} – ${m.closes} · ${m.zone}',
                             ),
                             Text('${m.planName} · ${hallPrice(m.pricePaise)}'),
+                            if (m.renews != null) const Text('Renewed term'),
+                            if (owner &&
+                                !stale &&
+                                m.endExclusive.compareTo(dateLabel(today)) >
+                                    0 &&
+                                !history.any(
+                                  (next) =>
+                                      next.renews == m.id ||
+                                      next.start.compareTo(m.endExclusive) >= 0,
+                                ))
+                              OutlinedButton(
+                                onPressed: busy ? null : () => renew(m),
+                                child: const Text('Renew same plan'),
+                              ),
                             if (m.invoiceNumber != null) ...[
                               SelectableText('Demo invoice ${m.invoiceNumber}'),
                               FilledButton.tonal(

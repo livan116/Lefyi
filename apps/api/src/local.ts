@@ -75,279 +75,7 @@ export async function local() {
   });
   try {
     await admin.connect();
-    if (
-      !(await admin.query("SELECT to_regclass('public.branch') AS installed"))
-        .rows[0].installed
-    ) {
-      await admin.query("BEGIN");
-      await admin.query(readFileSync("migrations/001_workspace.sql", "utf8"));
-      await admin.query(readFileSync("demo.sql", "utf8"));
-      await admin.query("COMMIT");
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.hours_audit') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/002_hours.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.reservation') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/003_capacity.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.student_profile') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query("BEGIN");
-      await admin.query(readFileSync("migrations/004_students.sql", "utf8"));
-      await admin.query(readFileSync("demo-student.sql", "utf8"));
-      await admin.query("COMMIT");
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.fixed_membership') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/005_fixed_admission.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.attendance_session') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/006_attendance.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.branch_setup') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/007_branch_setup.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.staff_invitation') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/008_staff.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.shift_plan') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/009_plans.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.one_booking_per_session') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/010_floating.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT 1 FROM pg_constraint WHERE conrelid='public.fixed_membership'::regclass AND conname='student_session_window'",
-        )
-      ).rowCount
-    ) {
-      await admin.query(
-        readFileSync("migrations/011_membership_windows.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.branch_closure') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/012_closures.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.owner_registration') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/013_first_hall.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.departure_correction') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/014_corrections.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.checkin_proof') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/015_checkin_proofs.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='departure_correction' AND column_name='reason'",
-        )
-      ).rowCount
-    ) {
-      await admin.query(
-        readFileSync("migrations/016_staff_corrections.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='fixed_membership' AND column_name='invoice_number'",
-        )
-      ).rowCount
-    ) {
-      await admin.query(readFileSync("migrations/017_hall_prices.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query("SELECT to_regclass('public.hall_cash') AS installed")
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/018_cash.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.cash_close') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/019_register.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.drawer_entry') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/020_drawer.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.hall_transfer') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/021_transfers.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regprocedure('public.refund_cash(uuid,uuid,uuid,uuid,uuid,uuid,integer,integer,text)') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/022_refunds.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.sandbox_order') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(readFileSync("migrations/023_checkout.sql", "utf8"));
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regprocedure('public.sandbox_reconcile()') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/024_reconciliation.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regprocedure('public.sandbox_return(uuid,uuid,uuid,uuid,uuid)') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/025_checkout_returns.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regprocedure('public.collection_report(uuid,date,date)') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/026_collection_report.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.receipt_document') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/027_receipt_documents.sql", "utf8"),
-      );
-    }
-    if (
-      !(
-        await admin.query(
-          "SELECT to_regclass('public.upi_return_reference') AS installed",
-        )
-      ).rows[0].installed
-    ) {
-      await admin.query(
-        readFileSync("migrations/028_payment_returns.sql", "utf8"),
-      );
-    }
+    await applySchema(admin);
     const renderKey = randomBytes(32).toString("hex");
     await admin.query("ALTER ROLE lefyi_renderer PASSWORD '" + renderKey + "'");
     const password = randomBytes(32).toString("hex");
@@ -396,5 +124,278 @@ export async function local() {
     await admin.end();
     stop();
     throw error;
+  }
+}
+
+export async function applySchema(admin: Client) {
+  if (
+    !(await admin.query("SELECT to_regclass('public.branch') AS installed"))
+      .rows[0].installed
+  ) {
+    await admin.query("BEGIN");
+    await admin.query(readFileSync("migrations/001_workspace.sql", "utf8"));
+    await admin.query(readFileSync("demo.sql", "utf8"));
+    await admin.query("COMMIT");
+  }
+  if (
+    !(
+      await admin.query("SELECT to_regclass('public.hours_audit') AS installed")
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/002_hours.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query("SELECT to_regclass('public.reservation') AS installed")
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/003_capacity.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.student_profile') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query("BEGIN");
+    await admin.query(readFileSync("migrations/004_students.sql", "utf8"));
+    await admin.query(readFileSync("demo-student.sql", "utf8"));
+    await admin.query("COMMIT");
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.fixed_membership') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/005_fixed_admission.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.attendance_session') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/006_attendance.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.branch_setup') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/007_branch_setup.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.staff_invitation') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/008_staff.sql", "utf8"));
+  }
+  if (
+    !(await admin.query("SELECT to_regclass('public.shift_plan') AS installed"))
+      .rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/009_plans.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.one_booking_per_session') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/010_floating.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT 1 FROM pg_constraint WHERE conrelid='public.fixed_membership'::regclass AND conname='student_session_window'",
+      )
+    ).rowCount
+  ) {
+    await admin.query(
+      readFileSync("migrations/011_membership_windows.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.branch_closure') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/012_closures.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.owner_registration') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/013_first_hall.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.departure_correction') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/014_corrections.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.checkin_proof') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/015_checkin_proofs.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='departure_correction' AND column_name='reason'",
+      )
+    ).rowCount
+  ) {
+    await admin.query(
+      readFileSync("migrations/016_staff_corrections.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='fixed_membership' AND column_name='invoice_number'",
+      )
+    ).rowCount
+  ) {
+    await admin.query(readFileSync("migrations/017_hall_prices.sql", "utf8"));
+  }
+  if (
+    !(await admin.query("SELECT to_regclass('public.hall_cash') AS installed"))
+      .rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/018_cash.sql", "utf8"));
+  }
+  if (
+    !(await admin.query("SELECT to_regclass('public.cash_close') AS installed"))
+      .rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/019_register.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.drawer_entry') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/020_drawer.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.hall_transfer') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/021_transfers.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        // Migration 028 replaces the function. The source index survives upgrades.
+        "SELECT to_regclass('public.refund_source') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/022_refunds.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.sandbox_order') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/023_checkout.sql", "utf8"));
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.sandbox_reconcile()') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/024_reconciliation.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.sandbox_return(uuid,uuid,uuid,uuid,uuid)') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/025_checkout_returns.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.collection_report(uuid,date,date)') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/026_collection_report.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.receipt_document') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/027_receipt_documents.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.upi_return_reference') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(
+      readFileSync("migrations/028_payment_returns.sql", "utf8"),
+    );
+  }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regprocedure('public.check_renewal()') AS installed",
+      )
+    ).rows[0].installed
+  ) {
+    await admin.query(readFileSync("migrations/029_renewals.sql", "utf8"));
   }
 }

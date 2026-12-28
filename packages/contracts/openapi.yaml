@@ -748,6 +748,36 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/HallInvoice'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/renewals:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/StudentId'}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: renewMembership
+      description: An owner can extend a settled membership by one term on the same plan and seat. The server derives the first service day from the original exclusive end date. The new term has its own invoice if priced.
+      parameters:
+        - {$ref: '#/components/parameters/RequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [branchVersion, allowCredit]
+              properties:
+                branchVersion: {type: integer, minimum: 1}
+                allowCredit: {type: boolean, description: Must be true for a priced term and false for a complimentary term}
+      responses:
+        '201':
+          description: New term or an identical retry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedWeek'}
+        '409': {description: Outstanding balance, changed plan or hours, missing approval, conflict or existing renewal}
+        '422': {description: Outside the scheduling window or a holiday}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/{student}/memberships:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -919,6 +949,7 @@ components:
         seatId: {type: [string, 'null'], format: uuid}
         seat: {type: string}
         planVersion: {type: string}
+        renews: {type: [string, 'null'], format: uuid, description: Previous membership when renewed}
         planName: {type: string}
         pricePaise: {type: integer, minimum: 0, maximum: 99999999}
         currency: {type: string, const: INR}

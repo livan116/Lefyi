@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 import request from "supertest";
-import { local } from "./local";
+import { local, applySchema } from "./local";
 import { SandboxPayments } from "./sandbox-payments";
 import { Students } from "./students";
 import { DemoIdentity, ManagedIdentity } from "./identity";
@@ -33,6 +33,21 @@ test("isolated directory and persistent preference", async (t) => {
     "Bearer " +
     (await http.post("/api/v1/demo/" + actor).expect(201)).body.token;
   const get = (token: string) => http.get(path).set("Authorization", token);
+  const waitForPdf = async (token: string, url: string) => {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const response = await http.get(url).set("Authorization", token);
+      assert.equal(response.headers["cache-control"], "no-store");
+      if (response.status === 200) {
+        assert.match(response.headers["content-type"], /application\/pdf/);
+        assert.ok(response.body.subarray(0, 5).equals(Buffer.from("%PDF-")));
+        return response.body as Buffer;
+      }
+      assert.equal(response.status, 202);
+      assert.equal(response.headers["retry-after"], "1");
+      await pause(1000);
+    }
+    throw new Error("Receipt worker did not finish within 10 seconds");
+  };
   const choose = (token: string, id: string) =>
     http.put(path + "/" + id).set("Authorization", token);
   const denied = await http
@@ -777,25 +792,8 @@ test("isolated directory and persistent preference", async (t) => {
               await view(student, url.replace(profile.id, randomUUID())).expect(
                 404,
               );
-              let response = await view(student, url);
-              for (let i = 0; response.status === 202 && i < 12; i++) {
-                assert.equal(response.headers["retry-after"], "1");
-                await pause(500);
-                response = await view(student, url);
-              }
-              assert.equal(response.status, 200);
-              assert.equal(response.headers["cache-control"], "no-store");
-              assert.match(
-                response.headers["content-type"],
-                /application\/pdf/,
-              );
-              assert.ok(
-                response.body.subarray(0, 5).equals(Buffer.from("%PDF-")),
-              );
-              assert.deepEqual(
-                (await view(owner, url).expect(200)).body,
-                response.body,
-              );
+              const pdf = await waitForPdf(student, url);
+              assert.deepEqual((await view(owner, url).expect(200)).body, pdf);
               const documents = await admin.query(
                 "SELECT attempts FROM receipt_document WHERE receipt_id=$1",
                 [pair[0].body.receiptId],
@@ -1495,7 +1493,7 @@ test("isolated directory and persistent preference", async (t) => {
               .set("Authorization", owner)
               .expect(200)
           ).body;
-        const original = await read();
+        const original = await waitForPdf(owner, url + "?format=pdf");
         const body = {
           method,
           amountPaise: 100,
@@ -1571,6 +1569,82 @@ test("isolated directory and persistent preference", async (t) => {
           total,
         );
       }
+    },
+  );
+  await t.test(
+    "paid renewal verifies credit consent, original dues, overnight sessions and replay",
+    async () => {
+      const branch = branches[0].id;
+      const version = (await get(owner)).body.branches[0].version;
+      const terms = (
+        await admin.query(
+          "SELECT id,student_id,seat_id,invoice_number,end_exclusive::text AS finish FROM fixed_membership WHERE branch_id=$1 AND price_paise=49905 ORDER BY first_day",
+          [branch],
+        )
+      ).rows;
+      const original = terms[2];
+      const root =
+        path +
+        "/" +
+        branch +
+        "/students/" +
+        original.student_id +
+        "/memberships";
+      const body = { allowCredit: true, branchVersion: version };
+      const renew = (
+        token: string,
+        source = original.id,
+        key = randomUUID(),
+        data: object = body,
+      ) =>
+        http
+          .post(root + "/" + source + "/renewals")
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(data);
+      await renew(student).expect(403);
+      await renew(staff).expect(403);
+      await renew(owner, randomUUID()).expect(404);
+      await renew(owner, original.id, randomUUID(), {
+        ...body,
+        start: original.finish,
+      }).expect(400);
+      await renew(owner, original.id, randomUUID(), {
+        ...body,
+        allowCredit: false,
+      }).expect(409);
+      await renew(owner, terms[1].id).expect(409);
+      const key = randomUUID();
+      const [a, b] = await Promise.all([
+        renew(owner, original.id, key).expect(201),
+        renew(owner, original.id, key).expect(201),
+      ]);
+      assert.deepEqual(a.body, b.body);
+      assert.equal(a.body.renews, original.id);
+      assert.equal(a.body.start, original.finish);
+      assert.equal(a.body.seatId, original.seat_id);
+      assert.equal(a.body.pricePaise, 49905);
+      assert.notEqual(a.body.invoiceNumber, original.invoice_number);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT 1 FROM reservation WHERE membership_id=$1 AND ends-starts=interval '150 minutes'",
+            [a.body.id],
+          )
+        ).rowCount,
+        3,
+      );
+      await renew(owner).expect(409);
+      await renew(owner, a.body.id).expect(409);
+      const balance = async (id: string) =>
+        (
+          await http
+            .get(root + "/" + id + "/invoice")
+            .set("Authorization", student)
+            .expect(200)
+        ).body.duePaise;
+      assert.equal(await balance(original.id), 0);
+      assert.equal(await balance(a.body.id), 49905);
     },
   );
   await t.test(
@@ -1951,6 +2025,21 @@ test("isolated directory and persistent preference", async (t) => {
         (await read(staff).expect(200)).body.close.decision,
         "investigate",
       );
+    },
+  );
+  await t.test(
+    "recheck migrations on a populated database after replacing legacy functions",
+    async () => {
+      const snapshot = async () =>
+        (
+          await admin.query(
+            "SELECT id,amount,reverses FROM hall_cash ORDER BY id",
+          )
+        ).rows;
+      const before = await snapshot();
+      assert.ok(before.length > 0);
+      await applySchema(admin);
+      assert.deepEqual(await snapshot(), before);
     },
   );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
