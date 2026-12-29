@@ -2,6 +2,22 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Run the local Flutter web demo
+
+Start the local demo API on port 3100 using the backend instructions below. Run these commands from the repository root with Flutter on PATH.
+
+```powershell
+Set-Location apps/mobile
+flutter pub get
+flutter build web --debug --no-web-resources-cdn --dart-define=LEFYI_DEMO=true --dart-define=LEFYI_API=http://127.0.0.1:3110/api/v1/
+Set-Location ../..
+node infra/web-demo.mjs
+```
+
+Open [the local workspace](http://127.0.0.1:3110/) and choose a demo role. The local server forwards API calls to the same database used by Android. Reloading the page clears the in-memory login. Use synthetic records and keep the server on loopback. Never publish a demo build.
+
+In another terminal, run `node --test infra/web-smoke.mjs` from the repository root to check assets, origin restrictions, demo role tokens and private report access.
+
 ## Test private study sessions
 
 1. Sign in as a student and open **Study focus**. While idle, use **Edit goal and exam** to choose a daily goal in minutes and an optional exam date. The default goal is 60 minutes.

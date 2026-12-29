@@ -1,12 +1,11 @@
 {
-    "name": "lefyi",
-    "short_name": "lefyi",
+    "name": "Lefyi",
+    "short_name": "Lefyi",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#f5f7f6",
+    "theme_color": "#0f766e",
+    "description": "Manage study hall seats, memberships and collections with Lefyi.",
     "prefer_related_applications": false,
     "icons": [
         {
