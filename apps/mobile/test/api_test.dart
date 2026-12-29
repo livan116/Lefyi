@@ -623,6 +623,9 @@ void main() {
     await api.logout();
     await api.login('student');
     final own = (await api.myProfile(branch))!;
+    final focus = await api.focus(branch);
+    expect(focus['state'], isIn(['running', 'paused', 'idle']));
+    expect(focus['days'], isA<List>());
     final inbox = await api.reminders(branch);
     expect(
       (await api.reminders(branch, enabled: inbox.enabled)).enabled,

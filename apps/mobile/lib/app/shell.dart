@@ -7,6 +7,7 @@ import '../features/workspace.dart';
 import '../features/hours.dart';
 import '../features/seats.dart';
 import '../features/students.dart';
+import '../features/study_focus.dart';
 import '../features/dashboard.dart';
 import '../features/register.dart';
 import '../features/reminders.dart';
@@ -220,6 +221,12 @@ class Shell extends ConsumerWidget {
               ),
               label: Text(branch.role == 'student' ? 'My profile' : 'Students'),
             ),
+            if (branch.role == 'student')
+              TextButton.icon(
+                onPressed: () => openPage(StudyFocusPage(branch)),
+                icon: const Icon(Icons.timer_outlined),
+                label: const Text('Study focus'),
+              ),
             if (branch.role != 'student')
               TextButton.icon(
                 onPressed: () => openPage(AdmissionsPage(branch)),

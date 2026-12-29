@@ -47,6 +47,7 @@ function bearer(header?: string) {
   if (!token) throw new UnauthorizedException();
   return token;
 }
+import { focus } from "./focus";
 const uuid = new ParseUUIDPipe({ version: "4" });
 @Controller("me")
 class DirectoryController {
@@ -266,6 +267,27 @@ class DirectoryController {
     @Param("id", uuid) id: string,
   ) {
     return this.store.comparison(await this.auth.verify(bearer(header)), id);
+  }
+  @Get("branches/:id/focus")
+  async study(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+  ) {
+    return focus(this.store.db, await this.auth.verify(bearer(header)), id);
+  }
+  @Post("branches/:id/focus")
+  async trackStudy(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return focus(this.store.db, await this.auth.verify(bearer(header)), id, {
+      key: nonce,
+      body,
+    });
   }
   @Get("branches/:id/dashboard")
   async dashboard(

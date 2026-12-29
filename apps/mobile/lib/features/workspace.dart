@@ -279,6 +279,31 @@ class WorkspaceApi {
     );
   }
 
+  Future<Map<String, dynamic>> focus(
+    String branch, {
+    String? key,
+    Map<String, Object?>? body,
+  }) async {
+    final options = _options;
+    if (key != null) {
+      options.headers!['Idempotency-Key'] = key;
+    }
+    final path = 'me/branches/$branch/focus';
+    final response = body == null
+        ? await _dio.get<Map<String, dynamic>>(
+            path,
+            options: options,
+            cancelToken: _cancel,
+          )
+        : await _dio.post<Map<String, dynamic>>(
+            path,
+            data: body,
+            options: options,
+            cancelToken: _cancel,
+          );
+    return response.data!;
+  }
+
   Future<void> addSeat(String branch, String label) async {
     await _dio.post<Map<String, dynamic>>(
       'me/branches/$branch/seats',

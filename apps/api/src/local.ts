@@ -546,4 +546,10 @@ export async function applySchema(admin: Client) {
     ).rows[0].installed
   )
     await admin.query(readFileSync("migrations/045_layout.sql", "utf8"));
+  if (
+    !(
+      await admin.query("SELECT to_regclass('public.focus_event') AS installed")
+    ).rows[0].installed
+  )
+    await admin.query(readFileSync("migrations/046_focus.sql", "utf8"));
 }

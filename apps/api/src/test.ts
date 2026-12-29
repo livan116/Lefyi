@@ -71,6 +71,76 @@ test("isolated directory and persistent preference", async (t) => {
     (b: { organization: string }) => b.organization === "Lotus Reading Room",
   );
   await choose(owner, other.id).expect(404);
+  await t.test("focus is private, resumable and excludes breaks", async () => {
+    const branch = branches[0].id,
+      url = path + "/" + branch + "/focus";
+    const view = (token: string) => http.get(url).set("Authorization", token);
+    const send = (data: object, key = randomUUID()) =>
+      http
+        .post(url)
+        .set("Authorization", student)
+        .set("Idempotency-Key", key)
+        .send(data);
+    await view(owner).expect(403);
+    await view(staff).expect(403);
+    assert.equal((await view(student).expect(200)).body.revision, 0);
+    await send({
+      action: "settings",
+      revision: 0,
+      exam: "2030-02-29",
+      goal: 30,
+    }).expect(400);
+    await send({
+      action: "settings",
+      revision: 0,
+      exam: "2030-02-28",
+      goal: 30,
+    }).expect(201);
+    const begin = { action: "start", revision: 1, subject: "Physics" },
+      key = randomUUID();
+    const race = await Promise.all([send(begin, key), send(begin, key)]);
+    assert.deepEqual(
+      race.map((r) => r.status),
+      [201, 201],
+    );
+    await send({ ...begin, subject: "Math" }, key).expect(409);
+    await send(begin).expect(409);
+    await admin.query(
+      "UPDATE focus_event SET at_time=now()-interval '12 minutes' WHERE branch_id=$1 AND action='start'",
+      [branch],
+    );
+    await send({ action: "pause", revision: 2 }).expect(201);
+    await admin.query(
+      "UPDATE focus_event SET at_time=now()-interval '2 minutes' WHERE branch_id=$1 AND action='pause'",
+      [branch],
+    );
+    const paused = (await view(student).expect(200)).body;
+    assert.equal(paused.state, "paused");
+    assert.ok(
+      paused.elapsed >= 599 && paused.elapsed < 605 && paused.breaks >= 119,
+    );
+    assert.equal(paused.goal, 30);
+    await send({ action: "resume", revision: 3 }).expect(201);
+    const done = (await send({ action: "stop", revision: 4 }).expect(201)).body;
+    assert.equal(done.state, "idle");
+    assert.equal(done.days[0].subject, "Physics");
+    assert.ok(
+      done.days.reduce(
+        (n: number, d: { seconds: number }) => n + d.seconds,
+        0,
+      ) >= 598,
+    );
+    assert.equal(
+      (
+        await http
+          .get(path + "/" + other.id + "/focus")
+          .set("Authorization", student)
+          .expect(200)
+      ).body.days.length,
+      0,
+    );
+    assert.deepEqual(await store.db.$queryRaw`SELECT * FROM focus_event`, []);
+  });
   await t.test(
     "locker allocation is scoped, exclusive, and refundable once",
     async () => {

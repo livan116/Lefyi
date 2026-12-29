@@ -3,6 +3,58 @@ info: {title: Lefyi local workspace, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{bearer: []}]
 paths:
+  /me/branches/{branch}/focus:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: getStudyFocus
+      description: Private to the signed-in student at this branch. Study time is independent of attendance.
+      responses:
+        '200':
+          description: Current session and last 28 IST calendar days
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudyFocus'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: updateStudyFocus
+      parameters:
+        - {$ref: '#/components/parameters/RequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [revision, action, subject]
+                  properties:
+                    revision: {type: integer, minimum: 0}
+                    action: {const: start}
+                    subject: {type: string, minLength: 1, maxLength: 50}
+                - type: object
+                  additionalProperties: false
+                  required: [revision, action]
+                  properties:
+                    revision: {type: integer, minimum: 0}
+                    action: {enum: [pause, resume, stop]}
+                - type: object
+                  additionalProperties: false
+                  required: [revision, action, goal, exam]
+                  properties:
+                    revision: {type: integer, minimum: 0}
+                    action: {const: settings}
+                    goal: {type: integer, minimum: 1, maximum: 1440}
+                    exam: {type: [string, 'null'], format: date}
+      responses:
+        '201':
+          description: Current state after applying the change once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudyFocus'}
+        '409': {description: Invalid transition, stale revision or altered retry}
+        default: {$ref: '#/components/responses/Error'}
   /me/branches/{branch}/students/day-passes:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -1857,6 +1909,27 @@ components:
         opens: {type: string}
         closes: {type: string}
         days: {type: integer, minimum: 1, maximum: 365}
+    StudyFocus:
+      type: object
+      required: [revision, state, subject, goal, exam, today, elapsed, breaks, days]
+      properties:
+        revision: {type: integer, minimum: 0}
+        state: {enum: [idle, running, paused]}
+        subject: {type: [string, 'null']}
+        goal: {type: integer, minimum: 1, maximum: 1440, description: Daily minutes}
+        exam: {type: [string, 'null'], format: date}
+        today: {type: string, format: date}
+        elapsed: {type: integer, description: Active session study seconds excluding breaks}
+        breaks: {type: integer, description: Active session break seconds}
+        days:
+          type: array
+          items:
+            type: object
+            required: [day, subject, seconds]
+            properties:
+              day: {type: string, format: date}
+              subject: {type: string}
+              seconds: {type: integer}
     SeatLayout:
       type: object
       additionalProperties: false

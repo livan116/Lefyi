@@ -2,6 +2,13 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Test private study sessions
+
+1. Sign in as a student and open **Study focus**. While idle, use **Edit goal and exam** to choose a daily goal in minutes and an optional exam date. The default goal is 60 minutes.
+2. Enter a subject, start a session and reopen the page. The timer continues across navigation and restarts. Use **Take a break**, then **Resume**. Only active study counts toward the goal.
+3. Finish the session. Review the 28-day grid, daily totals and subject breakdown. Days use IST, including sessions spanning midnight. The streak applies the current goal across the displayed period and allows today to remain unfinished.
+4. Focus records are private to the student within that branch. They never count as physical attendance. Timer changes require a connection. If a request fails, refresh to check whether it reached the server.
+
 ## Test a seat layout
 
 1. As owner, open **Seats**, choose a valid future interval and open **Seat map**. The branch total includes unplaced seats. Room totals include only seats assigned to that floor and room.
