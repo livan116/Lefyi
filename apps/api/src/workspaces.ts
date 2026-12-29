@@ -97,6 +97,7 @@ export class Workspaces {
           reserved: number;
           present: number;
           entries: number;
+          admissions: { fresh: number; due: number; waiting: number };
           finances: {
             cashTodayPaise: number;
             returnedTodayPaise: number;
@@ -108,6 +109,10 @@ export class Workspaces {
         }[]
       >`
         SELECT b.id AS "branchId",b.name,b.zone,to_char(statement_timestamp() AT TIME ZONE b.zone,'YYYY-MM-DD HH24:MI') AS updated,
+         (SELECT jsonb_build_object('fresh',count(*) FILTER(WHERE stage='new'),
+          'due',count(*) FILTER(WHERE follow_up<=(statement_timestamp() AT TIME ZONE b.zone)::date),
+          'waiting',count(*) FILTER(WHERE stage='waiting')) FROM enquiry
+          WHERE branch_id=b.id AND stage NOT IN ('admitted','lost')) AS admissions,
          CASE WHEN a.role='owner' THEN (
           SELECT jsonb_build_object(
             'cashTodayPaise',coalesce(p.today,0),

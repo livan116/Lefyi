@@ -6,9 +6,12 @@ Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief
 
 1. Sign in as owner and open a branch with hours, seats and a shift plan. Open **Admissions & waitlist** and choose **New enquiry**. Use synthetic details. Contact permission is optional for walk-ins.
 2. Pick a plan, future start and follow-up. The seat label and total budget are optional. Check **Due today or earlier**, schedule a visit and record a trial. Scheduling here records a follow-up date only.
-3. Choose **Join waitlist** and set the next follow-up. Create a second enquiry for the same seat and dates. As owner, open **Waitlist** and choose **Hold next available seat**. The oldest eligible request gets a ten-minute offer covering every session. The matcher skips over-budget plans, holidays, outdated plan versions and occupied seats. Trial dates do not block seats.
+3. Choose **Join waitlist** and set the next follow-up. Create a second enquiry for the same seat and dates. As owner, open **Waitlist** and choose **Hold next available seat**. By default the oldest eligible request gets a ten-minute offer covering every session. The matcher skips over-budget plans, holidays, outdated plan versions and occupied seats. Trial dates do not block seats.
 4. Open **Offers** and refresh before accepting. **Return to queue** releases remaining holds and moves the request to the back. After expiry, run matching again for the next eligible person. A request can receive up to three offers. No automatic messages are sent.
 5. To accept on behalf of the visitor, choose **Confirm admission** and enter a fresh student code. Check **Admitted → Membership & invoice**. A paid plan creates an outstanding balance. Confirming the admission never records a payment. Duplicate codes or an existing profile with the same phone require manual review.
+6. Open **Waitlist settings** as owner. Switch to earliest start, enter a reason and pause matching. Staff can still add requests. Existing holds keep their expiry times. Resume matching to prioritize the earliest eligible start, with older requests first for ties.
+
+The dashboard links to new enquiries, due follow-ups and waiting requests when each count is positive. An enquiry may also be due for a follow-up, so these counts overlap.
 
 ## Test a student import
 

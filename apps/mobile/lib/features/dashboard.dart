@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'workspace.dart';
+import 'admissions.dart';
 import 'report_page.dart';
 import 'comparison.dart';
 import 'dues.dart';
@@ -225,6 +226,32 @@ class Dashboard extends ConsumerWidget {
               ),
             ),
           ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (filter, label, count) in [
+              ('new', 'New enquiries', summary.enquiries),
+              ('due', 'Follow-ups due', summary.followUps),
+              ('waiting', 'Waiting', summary.waiting),
+            ])
+              if (count > 0)
+                ActionChip(
+                  label: Text('$label · $count'),
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            AdmissionsPage(branch, initialView: filter),
+                      ),
+                    );
+                    if (context.mounted) {
+                      ref.invalidate(provider);
+                    }
+                  },
+                ),
+          ],
+        ),
         Text(
           'Updated ${summary.updated} · ${branch.zone}',
           style: theme.textTheme.bodySmall?.copyWith(

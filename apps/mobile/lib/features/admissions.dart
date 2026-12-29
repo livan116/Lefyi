@@ -31,7 +31,8 @@ DateTime _today() {
 typedef _Data = Map<String, dynamic>;
 
 class AdmissionsPage extends ConsumerStatefulWidget {
-  const AdmissionsPage(this.branch, {super.key});
+  const AdmissionsPage(this.branch, {super.key, this.initialView = 'open'});
+  final String initialView;
   final Branch branch;
   @override
   ConsumerState<AdmissionsPage> createState() => _Pipeline();
@@ -40,7 +41,7 @@ class AdmissionsPage extends ConsumerStatefulWidget {
 class _Pipeline extends ConsumerState<AdmissionsPage> {
   Branch get branch => widget.branch;
   bool get owner => branch.role == 'owner';
-  String view = 'open';
+  late String view = widget.initialView;
   int offset = 0;
   bool busy = true;
   _Data? page;
@@ -109,6 +110,90 @@ class _Pipeline extends ConsumerState<AdmissionsPage> {
       }
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> policy() async {
+    final rule = page?['rule'] as _Data? ?? {};
+    bool paused = rule['paused'] == true;
+    String priority = rule['priority'] as String? ?? 'oldest';
+    String reason = '';
+    final form = GlobalKey<FormState>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Waitlist settings'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Pause new offers'),
+                    subtitle: const Text(
+                      'Existing offers keep their expiry times.',
+                    ),
+                    value: paused,
+                    onChanged: (v) => update(() => paused = v),
+                  ),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: priority,
+                    decoration: const InputDecoration(labelText: 'Priority'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'oldest',
+                        child: Text('Oldest request'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'soonest',
+                        child: Text('Earliest start'),
+                      ),
+                    ],
+                    onChanged: (v) => update(() => priority = v!),
+                  ),
+                  TextFormField(
+                    maxLength: 100,
+                    decoration: const InputDecoration(
+                      labelText: 'Reason for change',
+                    ),
+                    onChanged: (v) => reason = v.trim(),
+                    validator: (_) => reason.isEmpty ? 'Enter a reason' : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) {
+                  Navigator.pop(ctx, true);
+                }
+              },
+              child: const Text('Save settings'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && mounted) {
+      await load(
+        body: {
+          'action': 'policy',
+          'version': rule['version'] ?? 0,
+          'priority': priority,
+          'paused': paused,
+          'reason': reason,
+        },
+      );
     }
   }
 
@@ -238,12 +323,10 @@ class _Pipeline extends ConsumerState<AdmissionsPage> {
             Text(
               "${_labels[stage]} · ${r['source']} · ${r['mine'] == true ? 'Assigned to me' : 'Branch team'}",
             ),
-            if (r['phone'] != null)
-              Text(
-                r['consent'] == true
-                    ? "${r['phone']} · Unverified"
-                    : 'No contact permission',
-              ),
+            if (r['consent'] == true && r['phone'] != null)
+              Text("${r['phone']} · Unverified")
+            else
+              const Text('No contact permission'),
             const Divider(),
             Text(
               "${r['plan']} · ${r['opens']}–${r['closes']} · ${r['days']} days",
@@ -393,10 +476,23 @@ class _Pipeline extends ConsumerState<AdmissionsPage> {
                     ],
                   ),
                   if (view == 'waiting') ...[
-                    const Text(
-                      'Oldest eligible request first. Checks the budget, seat and every session. Offers hold seats for 10 minutes. No messages are sent.',
+                    Text(
+                      page?['rule']?['priority'] == 'soonest'
+                          ? 'Earliest eligible start first, then queue order.'
+                          : 'Oldest eligible request first.',
                     ),
-                    if (owner && items.isNotEmpty)
+                    const Text(
+                      'Checks the budget, seat and every session. Offers hold seats for 10 minutes. No messages are sent.',
+                    ),
+                    if (owner)
+                      TextButton.icon(
+                        onPressed: policy,
+                        icon: const Icon(Icons.tune),
+                        label: const Text('Waitlist settings'),
+                      ),
+                    if (page?['rule']?['paused'] == true)
+                      const Text('New offers are paused.')
+                    else if (owner && items.isNotEmpty)
                       FilledButton.tonal(
                         onPressed: () => load(body: {'action': 'match'}),
                         child: const Text('Hold next available seat'),

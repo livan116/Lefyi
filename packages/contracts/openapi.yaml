@@ -19,8 +19,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, more, counts, sources]
+                required: [items, more, counts, sources, rule]
                 properties:
+                  rule:
+                    type: object
+                    required: [paused, version, priority]
+                    properties:
+                      paused: {type: boolean}
+                      version: {type: integer, minimum: 0}
+                      priority: {enum: [oldest, soonest]}
                   more: {type: boolean}
                   counts: {type: object, additionalProperties: {type: integer}}
                   sources: {type: array, items: {type: object, required: [source, total, admitted]}}
@@ -42,7 +49,7 @@ paths:
         '404': {description: No branch access}
     post:
       operationId: changeEnquiry
-      description: Owners can match the oldest eligible request and accept an offer. Every action after creation except match requires the current version. No outbound messages or payments.
+      description: Owners can set the queue policy, match an eligible request and accept an offer. Policy requires the current rule version. Other updates except match require the current enquiry version. No outbound messages or payments.
       parameters:
         - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -72,6 +79,15 @@ paths:
                     action: {const: match}
                 - type: object
                   additionalProperties: false
+                  required: [action, version, priority, paused, reason]
+                  properties:
+                    action: {const: policy}
+                    version: {type: integer, minimum: 0}
+                    priority: {enum: [oldest, soonest]}
+                    paused: {type: boolean}
+                    reason: {type: string, minLength: 1, maxLength: 100}
+                - type: object
+                  additionalProperties: false
                   required: [action, id, version, followUp, reason]
                   properties:
                     action: {enum: [contacted, visit, trial, completed, follow, waiting, lost]}
@@ -97,7 +113,7 @@ paths:
                     code: {type: string, maxLength: 20}
       responses:
         '201':
-          description: Saved enquiry version
+          description: Saved enquiry version. Policy changes return the branch ID, saved rule version and waiting view.
           content:
             application/json:
               schema:
@@ -724,8 +740,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [updated, seats, reserved, present, entries, active]
+                required: [updated, seats, reserved, present, entries, active, admissions]
                 properties:
+                  admissions:
+                    type: object
+                    required: [fresh, due, waiting]
+                    properties:
+                      fresh: {type: integer, minimum: 0}
+                      due: {type: integer, minimum: 0}
+                      waiting: {type: integer, minimum: 0}
                   updated: {type: string, description: Local branch snapshot time with minute precision}
                   seats: {type: integer, minimum: 0}
                   reserved: {type: integer, minimum: 0}

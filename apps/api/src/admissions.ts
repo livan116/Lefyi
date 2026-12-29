@@ -59,6 +59,8 @@ export class Admissions extends Memberships {
       throw new BadRequestException();
     return this.run(actor, branch, async (tx, s) => {
       if (s.role === "student") throw new ForbiddenException();
+      const rule = await this.rule(tx, branch);
+      const ordering = Prisma.sql`CASE WHEN ${view}='waiting' AND ${rule.priority}='soonest' THEN start END,CASE WHEN ${view}='waiting' THEN queued_at END,CASE WHEN ${view}='waiting' THEN id END,due DESC,"followUp",created_at,id`;
       const [result] = await tx.$queryRaw<
         {
           items: unknown[];
@@ -72,22 +74,29 @@ export class Admissions extends Memberships {
  coalesce(e.follow_up<=(now() AT TIME ZONE ${s.zone})::date AND e.stage NOT IN ('lost','admitted'),false) AS due
  FROM enquiry e WHERE e.branch_id=${branch}::uuid),
  page AS (SELECT * FROM leads WHERE CASE ${view} WHEN 'all' THEN true WHEN 'open' THEN stage NOT IN ('lost','admitted') WHEN 'due' THEN due ELSE stage=${view} END
- ORDER BY CASE WHEN ${view}='waiting' THEN queued_at END, due DESC,"followUp",created_at,id LIMIT 26 OFFSET ${Number(offset)}::int),
+ ORDER BY ${ordering} LIMIT 26 OFFSET ${Number(offset)}::int),
  details AS (SELECT p.*,sp.name AS plan,sp.days,sp.price_paise AS price,to_char(sp.opens,'HH24:MI') AS opens,to_char(sp.closes,'HH24:MI') AS closes,
  st.label AS seat,to_char(p.expires_at AT TIME ZONE ${s.zone},'YYYY-MM-DD HH24:MI:SS') AS expiry,
  p.stage='offered' AND p.expires_at>clock_timestamp() AND (SELECT count(*) FROM reservation r WHERE r.id=ANY(p.holds) AND r.status='hold' AND r.expires_at>clock_timestamp())=sp.days AS live,
  CASE WHEN p.queued_at IS NOT NULL THEN floor(extract(epoch FROM now()-p.queued_at)/86400)::int END AS "waitDays",
  (SELECT jsonb_build_object('id',id,'code',code,'name',name,'version',version,'archived',archived) FROM student_profile WHERE id=p.student_id) AS student
  FROM page p JOIN shift_plan sp ON sp.id=p.plan_id LEFT JOIN seat st ON st.id=p.seat_id)
- SELECT coalesce((SELECT jsonb_agg(to_jsonb(d)-ARRAY['holds','seat_id','student_id','plan_id','created_at','expires_at','queued_at'] ORDER BY CASE WHEN ${view}='waiting' THEN queued_at END,due DESC,"followUp",created_at,id) FROM details d),'[]') items,
+ SELECT coalesce((SELECT jsonb_agg(to_jsonb(d)-ARRAY['holds','seat_id','student_id','plan_id','created_at','expires_at','queued_at'] ORDER BY ${ordering}) FROM details d),'[]') items,
  (SELECT jsonb_build_object('due',count(*) FILTER(WHERE due),'open',count(*) FILTER(WHERE stage NOT IN ('lost','admitted')),'all',count(*))||coalesce((SELECT jsonb_object_agg(stage,n) FROM (SELECT stage,count(*) n FROM leads GROUP BY stage)c),'{}') FROM leads) counts,
  coalesce((SELECT jsonb_agg(t ORDER BY source) FROM (SELECT source,count(*) total,count(*) FILTER(WHERE stage='admitted') admitted FROM leads GROUP BY source)t),'[]') sources`;
       return {
         ...result,
+        rule,
         items: result.items.slice(0, 25),
         more: result.items.length > 25,
       };
     });
+  }
+  private async rule(tx: Prisma.TransactionClient, branch: string) {
+    const [current] = await tx.$queryRaw<
+      { version: number; paused: boolean; priority: string }[]
+    >`SELECT version,paused,priority FROM queue_rule WHERE branch_id=${branch}::uuid ORDER BY version DESC LIMIT 1`;
+    return current ?? { version: 0, paused: false, priority: "oldest" };
   }
   change(actor: string, branch: string, key: string, body: unknown) {
     if (!id(key) || !body || typeof body !== "object" || Array.isArray(body))
@@ -110,10 +119,36 @@ export class Admissions extends Memberships {
     return this.run(actor, branch, async (tx, s) => {
       if (
         s.role === "student" ||
-        (["match", "admit"].includes(action) && s.role !== "owner")
+        (["match", "admit", "policy"].includes(action) && s.role !== "owner")
       )
         throw new ForbiddenException();
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${branch}::uuid::text,42))`;
+      if (action === "policy") {
+        exact("action version priority paused reason");
+        const { version, priority, paused, reason } = data;
+        if (
+          typeof version !== "number" ||
+          !Number.isInteger(version) ||
+          version < 0 ||
+          version > 2147483646 ||
+          typeof paused !== "boolean" ||
+          !clean(reason) ||
+          (priority !== "oldest" && priority !== "soonest")
+        )
+          throw new BadRequestException();
+        const [previous] = await tx.$queryRaw<
+          { same: boolean }[]
+        >`SELECT branch_id=${branch}::uuid AND version=${version + 1} AND paused=${paused} AND priority=${priority} AND reason=${reason.trim()} AS same FROM queue_rule WHERE actor=${actor} AND nonce=${key}::uuid`;
+        if (previous && !previous.same) throw new ConflictException();
+        if (!previous) {
+          if ((await this.rule(tx, branch)).version !== version)
+            throw new ConflictException();
+          const count =
+            await tx.$executeRaw`INSERT INTO queue_rule(branch_id,organization_id,version,actor,nonce,paused,priority,reason) VALUES(${branch}::uuid,${s.org}::uuid,${version + 1}::int,${actor},${key}::uuid,${paused},${priority},${reason.trim()}) ON CONFLICT DO NOTHING`;
+          if (!count) throw new ConflictException();
+        }
+        return { id: branch, version: version + 1, stage: "waiting" };
+      }
       const [prior] = await tx.$queryRaw<
         {
           id: string;
@@ -318,6 +353,8 @@ export class Admissions extends Memberships {
     actor: string,
     branch: string,
   ) {
+    const rule = await this.rule(tx, branch);
+    if (rule.paused) throw new ConflictException();
     const [pick] = await tx.$queryRaw<
       { id: string; seat: string; days: number }[]
     >`
@@ -331,7 +368,7 @@ export class Admissions extends Memberships {
  WHERE e.branch_id=${branch}::uuid AND e.stage='waiting' AND e.attempts<3 AND p.branch_version=${s.version}
  AND (e.budget IS NULL OR p.price_paise<=e.budget) AND e.start_day>(now() AT TIME ZONE ${s.zone})::date
  AND NOT EXISTS(SELECT FROM branch_closure c WHERE c.branch_id=e.branch_id AND c.removed_at IS NULL AND c.closed_on>=e.start_day AND c.closed_on<e.start_day+p.days+(p.closes<p.opens AND p.closes<>'00:00')::int)
- ORDER BY e.queued_at,e.id LIMIT 1 FOR UPDATE OF e`;
+ ORDER BY CASE WHEN ${rule.priority}='soonest' THEN e.start_day END,e.queued_at,e.id LIMIT 1 FOR UPDATE OF e`;
     if (!pick) throw new ConflictException();
     await tx.$executeRaw`UPDATE reservation SET status='expired',updated_at=now() WHERE seat_id=${pick.seat}::uuid AND status='hold' AND expires_at<=clock_timestamp()`;
     const [row] = await tx.$queryRaw<Row[]>`WITH held AS (

@@ -883,6 +883,7 @@ test("isolated directory and persistent preference", async (t) => {
           present: 1,
           entries: 1,
           active: 1,
+          admissions: { fresh: 0, due: 0, waiting: 0 },
         },
       );
       assert.equal((await dashboard(owner, lake)).body.present, 0);
@@ -3017,9 +3018,9 @@ test("isolated directory and persistent preference", async (t) => {
       };
       await send(student, create).expect(403);
       await send(staff, { ...create, consent: true }).expect(400);
-      const queue = async (name: string, budget = 9999) => {
+      const queue = async (name: string, budget = 9999, day = start) => {
         const { id } = (
-          await send(staff, { ...create, name, budget }).expect(201)
+          await send(staff, { ...create, name, budget, start: day }).expect(201)
         ).body;
         const move = {
           action: "waiting",
@@ -3075,11 +3076,45 @@ test("isolated directory and persistent preference", async (t) => {
         reason: "Changed plans",
       }).expect(201);
       await queue("Lower budget", 500);
-      const first = await queue("First"),
-        second = await queue("Second");
+      const later = new Date(Date.parse(start) + 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const second = await queue("Second", 9999, later),
+        first = await queue("First");
       assert.equal((await list("due").expect(200)).body.counts.due, 3);
+      assert.deepEqual(
+        (await store.dashboard("demo:staff", scope)).admissions,
+        { fresh: 0, due: 3, waiting: 3 },
+      );
       const match = { action: "match" };
       await send(staff, match).expect(403);
+      const policy = {
+        action: "policy",
+        version: 0,
+        paused: true,
+        priority: "oldest",
+        reason: "Review schedule",
+      };
+      await send(staff, policy).expect(403);
+      await send(owner, { ...policy, reason: " " }).expect(400);
+      const nonce = randomUUID();
+      await send(owner, policy, nonce).expect(201);
+      await send(owner, policy, nonce).expect(201);
+      await send(owner, policy).expect(409);
+      await send(owner, match).expect(409);
+      const paused = (await list("waiting").expect(200)).body;
+      assert.equal(paused.rule.paused, true);
+      assert.equal(paused.items[1].id, second);
+      await send(owner, {
+        ...policy,
+        version: 1,
+        reason: "Soonest opening first",
+        paused: false,
+        priority: "soonest",
+      }).expect(201);
+      const resumed = (await list("waiting").expect(200)).body;
+      assert.equal(resumed.items[1].id, first);
+      assert.equal(resumed.rule.version, 2);
       const offers = await Promise.all([
         send(owner, match),
         send(owner, match),
@@ -3290,6 +3325,7 @@ test("isolated directory and persistent preference", async (t) => {
           "student_import",
           "enquiry",
           "enquiry_activity",
+          "queue_rule",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

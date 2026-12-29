@@ -94,6 +94,9 @@ class BranchSummary {
       reserved = data['reserved'] as int,
       present = data['present'] as int,
       active = data['active'] as int,
+      enquiries = data['admissions']?['fresh'] as int? ?? 0,
+      followUps = data['admissions']?['due'] as int? ?? 0,
+      waiting = data['admissions']?['waiting'] as int? ?? 0,
       cashToday = data['finances']?['cashTodayPaise'] as int?,
       returnedToday = data['finances']?['returnedTodayPaise'] as int?,
       manualToday = data['finances']?['manualTodayPaise'] as int?,
@@ -102,6 +105,7 @@ class BranchSummary {
       entries = data['entries'] as int;
   final String updated;
   final int seats, reserved, present, entries, active;
+  final int enquiries, followUps, waiting;
   final int? cashToday, outstanding;
   final int? returnedToday, manualToday, simulatedToday;
 }
