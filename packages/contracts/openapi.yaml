@@ -3,6 +3,95 @@ info: {title: Lefyi local workspace, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{bearer: []}]
 paths:
+  /me/branches/{branch}/lockers:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: listLockers
+      description: Availability uses inclusive local dates. Request history ignores the date filter and shows students only their own bookings.
+      parameters:
+        - {in: query, name: view, required: true, schema: {type: string, enum: [inventory, requests]}}
+        - {in: query, name: start, required: true, schema: {type: string, format: date}}
+        - {in: query, name: finish, required: true, schema: {type: string, format: date}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 99999}}
+      responses:
+        '200':
+          description: Up to 25 lockers or requests. Rent and deposit are integer paise.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  more: {type: boolean}
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, label, rent, deposit]
+                      properties:
+                        id: {type: string, format: uuid}
+                        label: {type: string}
+                        rent: {type: integer}
+                        deposit: {type: integer}
+                        available: {type: boolean}
+                        code: {type: string}
+                        name: {type: string}
+                        start: {type: string, format: date}
+                        finish: {type: string, format: date}
+                        status: {type: string, enum: [pending, approved, released, declined, cancelled, expired]}
+                        collected: {type: boolean}
+                        refunded: {type: boolean}
+        '400': {description: Invalid filters or date range}
+        '404': {description: No branch access}
+    post:
+      operationId: changeLocker
+      description: Owners add lockers and confirm offline collections and refunds. Students request lockers or cancel pending requests. Staff and owners approve, decline and release.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, label, rent, deposit]
+                  properties:
+                    action: {const: add}
+                    label: {type: string, pattern: '^[A-Z0-9][A-Z0-9-]{0,15}$'}
+                    rent: {type: integer, minimum: 0, maximum: 99999999}
+                    deposit: {type: integer, minimum: 0, maximum: 99999999}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id, start, finish]
+                  properties:
+                    action: {const: request}
+                    id: {type: string, format: uuid, description: Locker ID}
+                    start: {type: string, format: date}
+                    finish: {type: string, format: date}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id]
+                  properties:
+                    action: {type: string, enum: [cancel, approve, decline, release, collect, refund]}
+                    id: {type: string, format: uuid, description: Booking ID}
+      responses:
+        '201':
+          description: Saved locker or booking identifier
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        '400': {description: Invalid payload}
+        '403': {description: Action forbidden for this role}
+        '404': {description: No branch access}
+        '409': {description: Duplicate label, incompatible dates, unavailable request, invalid state or reused key}
   /me/branches/{branch}/tickets:
     parameters:
       - {$ref: '#/components/parameters/Branch'}

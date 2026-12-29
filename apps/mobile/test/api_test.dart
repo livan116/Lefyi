@@ -1,10 +1,66 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefyi/features/workspace.dart';
+import 'package:lefyi/features/lockers.dart';
 import 'package:lefyi/features/student.dart';
 import 'package:lefyi/features/seats.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
+  test('locker amounts preserve paise without rounding', () {
+    expect(lockerPaise('100.09'), 10009);
+    expect(lockerPaise('0.1'), 10);
+    expect(lockerPaise('-1'), isNull);
+    expect(lockerPaise('10.001'), isNull);
+  });
+  test('locker request and deposit reconciliation across sessions', () async {
+    final api = WorkspaceApi(endpoint);
+    addTearDown(api.dispose);
+    await api.login('owner');
+    final branch = (await api.load(null)).branches
+        .firstWhere((b) => b.name == 'Central')
+        .id;
+    final id = await api.changeLocker(
+      branch,
+      '64af1a63-ccfc-43b2-8d10-d1123a0423ab',
+      {'action': 'add', 'label': 'DEMO-LOCKER', 'rent': 2500, 'deposit': 10009},
+    );
+    await api.logout();
+    await api.login('student');
+    String day(int i) => DateTime.now()
+        .toUtc()
+        .add(Duration(days: i))
+        .toIso8601String()
+        .substring(0, 10);
+    final start = day(2), finish = day(5);
+    final booking = await api.changeLocker(branch, const Uuid().v4(), {
+      'action': 'request',
+      'id': id,
+      'start': start,
+      'finish': finish,
+    });
+    await api.logout();
+    await api.login('owner');
+    for (final action in ['approve', 'collect', 'release', 'refund']) {
+      await api.changeLocker(branch, const Uuid().v4(), {
+        'action': action,
+        'id': booking,
+      });
+    }
+    await api.logout();
+    await api.login('student');
+    final result = await api.lockers(
+      branch,
+      start: start,
+      finish: finish,
+      requests: true,
+    );
+    final item = (result['items'] as List).firstWhere(
+      (r) => r['id'] == booking,
+    );
+    expect(item['status'], 'released');
+    expect(item['refunded'], true);
+    expect(item['deposit'], 10009);
+  });
   test(
     'student and staff complete a persistent service ticket across sessions',
     () async {

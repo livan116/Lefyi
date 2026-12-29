@@ -72,6 +72,78 @@ test("isolated directory and persistent preference", async (t) => {
   );
   await choose(owner, other.id).expect(404);
   await t.test(
+    "locker allocation is scoped, exclusive, and refundable once",
+    async () => {
+      const branch = branches[0].id;
+      const url = path + "/" + branch + "/lockers";
+      const send = (token: string, body: object, key = randomUUID()) =>
+        http
+          .post(url)
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(body);
+      const add = { action: "add", label: "L-01", rent: 2500, deposit: 10000 };
+      await send(staff, add).expect(403);
+      await send(owner, { ...add, rent: -1 }).expect(400);
+      const id = (await send(owner, add).expect(201)).body.id;
+      const day = (n: number) =>
+        new Date(Date.now() + 86400000 * n).toISOString().slice(0, 10);
+      const dates = { start: day(2), finish: day(9) };
+      const list = (view: string, token = student) =>
+        http
+          .get(url)
+          .set("Authorization", token)
+          .query({ ...dates, view });
+      await http
+        .get(path + "/" + other.id + "/lockers")
+        .set("Authorization", owner)
+        .query({ ...dates, view: "inventory" })
+        .expect(404);
+      const req = { action: "request", id, ...dates };
+      await send(student, { ...req, start: "2026-02-31" }).expect(400);
+      const key = randomUUID();
+      const booking = (await send(student, req, key).expect(201)).body.id;
+      await send(student, req, key).expect(201, { id: booking });
+      await send(student, { ...req, finish: day(10) }, key).expect(409);
+      await send(student, req).expect(409);
+      const act = (action: string) => ({ action, id: booking });
+      await send(student, act("approve")).expect(403);
+      const race = await Promise.all([
+        send(owner, act("approve")),
+        send(staff, act("approve")),
+      ]);
+      assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+      const inventory = (await list("inventory").expect(200)).body.items[0];
+      assert.equal(inventory.available, false);
+      assert.equal(inventory.name, undefined);
+      await send(student, { ...req, start: day(9), finish: day(10) }).expect(
+        409,
+      );
+      const adjacent = (
+        await send(student, { ...req, start: day(10), finish: day(11) }).expect(
+          201,
+        )
+      ).body.id;
+      await send(student, { action: "cancel", id: adjacent }).expect(201);
+      await send(staff, act("collect")).expect(403);
+      await send(owner, act("collect")).expect(201);
+      await send(owner, act("refund")).expect(409);
+      await send(staff, act("release")).expect(201);
+      assert.equal((await list("inventory")).body.items[0].available, true);
+      const refund = randomUUID();
+      await send(owner, act("refund"), refund).expect(201);
+      await send(owner, act("refund"), refund).expect(201);
+      await send(owner, act("refund")).expect(409);
+      assert.equal(
+        (await list("requests")).body.items.find(
+          (r: { id: string }) => r.id === booking,
+        ).refunded,
+        true,
+      );
+      await assert.rejects(store.db.$queryRaw`SELECT * FROM locker_booking`);
+    },
+  );
+  await t.test(
     "service tickets protect reporters and serialize competing staff actions",
     async () => {
       const branch = branches[0].id;

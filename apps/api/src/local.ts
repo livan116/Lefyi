@@ -489,4 +489,12 @@ export async function applySchema(admin: Client) {
       readFileSync("migrations/038_dashboard_cash.sql", "utf8"),
     );
   }
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.locker_event') AS installed",
+      )
+    ).rows[0].installed
+  )
+    await admin.query(readFileSync("migrations/039_lockers.sql", "utf8"));
 }

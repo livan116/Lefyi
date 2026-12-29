@@ -124,6 +124,12 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 - [x] Owner branch comparisons use one database snapshot for the organization. Access checks rejected staff, students and unrelated owners. 36 backend tests, Flutter analysis, 49 mobile tests and the role walkthrough passed. The Android debug APK built successfully. ADB listed no connected device for installation.
 - [x] Hosted checks passed for [maintenance and expenses](https://github.com/livan116/Lefyi/actions/runs/52344789411) and [branch comparisons](https://github.com/livan116/Lefyi/actions/runs/52345842599).
 
+### Local development for user testing
+
+- [x] Migration 039 and Flutter lockers support dated availability, student requests and cancellation, staff approval, rejection and release, and owner recording of a single offline payment and full deposit refund. Rent is per allocation. The locker ledger is separate from membership collections. See the [demo walkthrough](README.md#test-a-locker-allocation).
+- [x] 37 backend tests, 54 Flutter tests, analysis and the role walkthrough passed. Tests cover same-request approval races, duplicate refunds, adjacent dates, unauthorized actions and a live Flutter round trip.
+- [ ] Production configuration, live payments and deployment are deferred until user testing and feedback.
+
 ### Local service benchmark
 
 From `apps/api`, run `npm run build` and then `npm run benchmark`. Run separately from the backend tests since both start temporary PostgreSQL clusters on port 55437. A nonzero exit indicates an error or a missed latency threshold. The 500-user round runs only after all 50-user thresholds pass.

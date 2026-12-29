@@ -811,6 +811,43 @@ class WorkspaceApi {
     );
   }
 
+  Future<Map<String, dynamic>> lockers(
+    String branch, {
+    required String start,
+    required String finish,
+    required bool requests,
+    int offset = 0,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/lockers',
+      options: _options,
+      queryParameters: {
+        'start': start,
+        'finish': finish,
+        'view': requests ? 'requests' : 'inventory',
+        'offset': offset,
+      },
+      cancelToken: _cancel,
+    );
+    return response.data!;
+  }
+
+  Future<String> changeLocker(
+    String branch,
+    String key,
+    Map<String, Object> body,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/lockers',
+      data: body,
+      options: options,
+      cancelToken: _cancel,
+    );
+    return response.data!['id'] as String;
+  }
+
   Future<TicketPage> tickets(
     String branch, {
     required String status,

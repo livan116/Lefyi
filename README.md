@@ -2,6 +2,15 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Test a locker allocation
+
+1. In the Central demo branch, open **Lockers** as owner. Add a label, rent per allocation and refundable deposit in rupees.
+2. Sign in as the linked student at Central. Choose an inclusive date range under **Availability**, request the locker and check **My requests**.
+3. As staff or owner, approve the request. Check that overlapping dates are unavailable. Pending requests do not reserve inventory.
+4. As owner, record the simulated offline collection of rent plus deposit. Release the locker after handover, then record the full deposit refund. The student can verify both entries in the request history.
+
+Locker accounting is separate from the membership cash drawer. These actions record amounts only. They do not move funds. Use synthetic data.
+
 ## Local development
 
 Use Node 22.20.0, npm 10, PostgreSQL 18 binaries, Flutter 3.50.4 with Dart 3.14.4, Java 17 and the Android SDK. On Windows the default PostgreSQL bin directory is C:/Program Files/PostgreSQL/18/bin. For other paths set PG_BIN to the absolute bin directory. On Unix place initdb and pg_ctl on PATH and use an unprivileged account.
