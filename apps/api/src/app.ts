@@ -830,6 +830,25 @@ class StudentController {
       res.get("X-Request-Id")!,
     );
   }
+  @Post("import")
+  @HttpCode(200)
+  async importStudents(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Res({ passthrough: true }) res: Response,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.students.importRows(
+      await this.auth.verify(bearer(header)),
+      branch,
+      res.get("X-Request-Id")!,
+      nonce,
+      body,
+    );
+  }
   @Post("search")
   @HttpCode(200)
   async search(
@@ -1080,6 +1099,15 @@ export async function createApp(store: Workspaces, identity: Identity) {
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.set("Cache-Control", "no-store").set("X-Request-Id", randomUUID());
     next();
+  });
+  app.useBodyParser("json", {
+    limit: "64kb",
+    type: (req) =>
+      req.method === "POST" &&
+      /^\/api\/v1\/me\/branches\/[a-f0-9-]+\/students\/import$/i.test(
+        (req as Request).path,
+      ) &&
+      !!(req as Request).is("application/json"),
   });
   app.useBodyParser("json", { limit: "4kb" });
   app.useGlobalFilters({

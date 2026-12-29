@@ -2974,6 +2974,76 @@ test("isolated directory and persistent preference", async (t) => {
       assert.deepEqual(await snapshot(), before);
     },
   );
+  await t.test(
+    "owner imports validate all rows, commit once and preserve the audit trail",
+    async () => {
+      const scope = branches[0].id;
+      const url = path + "/" + scope + "/students/import";
+      const send = (
+        token: string,
+        rows: object[],
+        commit = false,
+        key = randomUUID(),
+      ) =>
+        http
+          .post(url)
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send({ rows, commit });
+      const sample = Array.from({ length: 100 }, (_, i) => ({
+        code: "CSV-" + i,
+        name: "Local demo student " + i,
+      }));
+      await send(student, sample).expect(403);
+      await send(staff, sample).expect(403);
+      await send(owner, [...sample, sample[0]]).expect(400);
+      const invalid = await send(
+        owner,
+        [sample[0], { code: "csv-0", name: "" }],
+        true,
+      ).expect(200);
+      assert.equal(invalid.body.errors.length, 2);
+      await send(owner, sample).expect(200, { created: 0, errors: [] });
+      const count = async () =>
+        Number(
+          (
+            await admin.query(
+              "SELECT count(*) FROM student_profile WHERE branch_id=$1 AND code LIKE 'CSV-%'",
+              [scope],
+            )
+          ).rows[0].count,
+        );
+      assert.equal(await count(), 0);
+      const key = randomUUID();
+      await Promise.all([
+        send(owner, sample, true, key).expect(200, {
+          created: 100,
+          errors: [],
+        }),
+        send(owner, sample, true, key).expect(200, {
+          created: 100,
+          errors: [],
+        }),
+      ]);
+      await send(owner, [sample[0]], true, key).expect(409);
+      const mixed = await send(
+        owner,
+        [{ code: "CSV-OTHER", name: "Another" }, sample[0]],
+        true,
+      ).expect(200);
+      assert.equal(mixed.body.errors[0].row, 3);
+      assert.equal(await count(), 100);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT a.request_id FROM student_audit a JOIN student_profile s ON s.id=a.student_id WHERE s.branch_id=$1 AND s.code LIKE 'CSV-%'",
+            [scope],
+          )
+        ).rowCount,
+        100,
+      );
+    },
+  );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
   await t.test(
@@ -3059,6 +3129,10 @@ test("isolated directory and persistent preference", async (t) => {
           "service_ticket",
           "ticket_activity",
           "ticket_photo",
+          "locker",
+          "locker_booking",
+          "locker_event",
+          "student_import",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { createHash } from "node:crypto";
 
 type Student = {
   id: string;
@@ -46,7 +47,7 @@ export class Students {
     branch: string,
     request: string,
     self: boolean,
-    fn: (tx: Prisma.TransactionClient, org: string) => Promise<T>,
+    fn: (tx: Prisma.TransactionClient, org: string, role: string) => Promise<T>,
   ) {
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.principal',${actor},true),set_config('app.request_id',${request},true)`;
@@ -61,7 +62,7 @@ export class Students {
           : !["owner", "manager", "staff"].includes(grant.role)
       )
         throw new ForbiddenException();
-      return fn(tx, grant.org);
+      return fn(tx, grant.org, grant.role);
     });
   }
 
@@ -101,6 +102,87 @@ export class Students {
         items: rows.slice(0, 25),
         next: rows.length > 25 ? rows[24].code : null,
       };
+    });
+  }
+
+  importRows(
+    actor: string,
+    branch: string,
+    request: string,
+    key: string,
+    body: unknown,
+  ) {
+    const { rows, commit } = fields(body, ["rows", "commit"]);
+    if (
+      !Array.isArray(rows) ||
+      !rows.length ||
+      rows.length > 100 ||
+      typeof commit !== "boolean"
+    )
+      throw new BadRequestException();
+    return this.run(actor, branch, request, false, async (tx, org, role) => {
+      if (role !== "owner") throw new ForbiddenException();
+      const errors: { row: number; message: string }[] = [];
+      const seen = new Set<string>();
+      const normalized = rows.map((row, i) => {
+        const data = fields(row, ["code", "name", "phone"]);
+        const code =
+          typeof data.code === "string" ? data.code.trim().toUpperCase() : "";
+        const issue = (message: string) => errors.push({ row: i + 2, message });
+        if (!codePattern.test(code)) issue("Invalid code");
+        else if (seen.has(code)) issue("Duplicate code in file");
+        seen.add(code);
+        try {
+          return { code, ...contact(data) };
+        } catch (e) {
+          if (!(e instanceof BadRequestException)) throw e;
+          issue("Check name or +91 phone number");
+          return { code, name: "", phone: null };
+        }
+      });
+      const digest = createHash("sha256")
+        .update(JSON.stringify(normalized))
+        .digest("hex");
+      const codes = normalized.map((r) => r.code);
+      if (commit) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${actor}||${key},41))`;
+        const [prior] = await tx.$queryRaw<
+          { digest: string; branch: string }[]
+        >`SELECT digest,branch_id AS branch FROM student_import WHERE actor=${actor} AND nonce=${key}::uuid`;
+        if (prior) {
+          if (
+            prior.branch !== branch ||
+            prior.digest !== digest ||
+            errors.length
+          )
+            throw new ConflictException();
+          return { created: rows.length, errors: [] };
+        }
+      }
+      const existing = new Set(
+        (
+          await tx.$queryRaw<
+            { code: string }[]
+          >`SELECT code FROM student_profile WHERE branch_id=${branch}::uuid AND organization_id=${org}::uuid AND code IN (${Prisma.join(codes)})`
+        ).map((r) => r.code),
+      );
+      codes.forEach((code, i) => {
+        if (existing.has(code))
+          errors.push({ row: i + 2, message: "Code already registered" });
+      });
+      if (!commit || errors.length) return { created: 0, errors };
+      const saved =
+        await tx.$executeRaw`INSERT INTO student_import(branch_id,actor,nonce,digest,codes) VALUES(${branch}::uuid,${actor},${key}::uuid,${digest},ARRAY[${Prisma.join(codes)}]) ON CONFLICT DO NOTHING`;
+      if (!saved) throw new ConflictException();
+      for (const row of normalized.sort((a, b) => (a.code < b.code ? -1 : 1))) {
+        await tx.$executeRaw`SELECT set_config('app.request_id',gen_random_uuid()::text,true)`;
+        const inserted =
+          await tx.$executeRaw`INSERT INTO student_profile(organization_id,branch_id,created_by,request_key,code,name,phone)
+        VALUES(${org}::uuid,${branch}::uuid,${actor},gen_random_uuid(),${row.code},${row.name},${row.phone})
+        ON CONFLICT DO NOTHING`;
+        if (!inserted) throw new ConflictException();
+      }
+      return { created: rows.length, errors: [] };
     });
   }
 

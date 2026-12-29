@@ -76,8 +76,11 @@ void main() {
     await tester.pageBack();
     await visible('Access level');
     await tap('Students');
-    await visible('TEST-RECEPTION');
     await visible('DEMO-001');
+    await tester.enterText(find.byType(TextField), 'RECEPTION');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await visible('TEST-RECEPTION');
+    expect(find.textContaining('DEMO-001'), findsNothing);
     await tester.pageBack();
     await tap('Sign out');
     await central('Student');

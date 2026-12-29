@@ -497,4 +497,14 @@ export async function applySchema(admin: Client) {
     ).rows[0].installed
   )
     await admin.query(readFileSync("migrations/039_lockers.sql", "utf8"));
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.student_import') AS installed",
+      )
+    ).rows[0].installed
+  )
+    await admin.query(
+      readFileSync("migrations/040_student_import.sql", "utf8"),
+    );
 }

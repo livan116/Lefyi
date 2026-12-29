@@ -2,6 +2,12 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Test a student import
+
+Sign in as owner and open **Students → Import students** using the upload icon. Choose [sample-students.csv](docs/sample-students.csv), preview both rows, check for conflicts and confirm. Search for `SAMPLE-001` after reopening the branch. Choose the same file again to check that the preview reports duplicate codes without changing the roster.
+
+Use UTF-8 CSV files of up to 48 KiB with one header and 1–100 students. Use one line per student. The columns are `code`, `name` and optional `phone` in any order. Quote names containing commas. Leave phone blank or use the +91 country code and ten mobile digits. This creates profiles only. It does not create memberships or send invitations. Use synthetic records for testing.
+
 ## Test a locker allocation
 
 1. In the Central demo branch, open **Lockers** as owner. Add a label, rent per allocation and refundable deposit in rupees.

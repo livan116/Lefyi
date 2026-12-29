@@ -128,6 +128,10 @@ Founder decisions remain open per §15 including provider accounts, branding, co
 
 - [x] Migration 039 and Flutter lockers support dated availability, student requests and cancellation, staff approval, rejection and release, and owner recording of a single offline payment and full deposit refund. Rent is per allocation. The locker ledger is separate from membership collections. See the [demo walkthrough](README.md#test-a-locker-allocation).
 - [x] 37 backend tests, 54 Flutter tests, analysis and the role walkthrough passed. Tests cover same-request approval races, duplicate refunds, adjacent dates, unauthorized actions and a live Flutter round trip.
+- [x] [Hosted locker verification](https://github.com/livan116/Lefyi/actions/runs/52434962413) passed.
+- [x] Migration 040 and the owner CSV workflow support 1–100 new profiles per file, reordered columns, a preview, validation, conflict reporting and an atomic, retry-safe commit. The preview sends parsed fields to the API without writing profiles. [Example and testing steps](README.md#test-a-student-import).
+- [x] 38 backend tests and 56 Flutter tests passed locally. The role walkthrough verified staff search against the expanded directory. A concurrent 100-row retry left exactly 100 profiles and 100 creation audit rows. The restore drill compared locker inventory, bookings, events and import batches.
+- [ ] XLSX, custom column mapping, student export and undo after a committed import remain open. The current CSV flow rejects the whole batch on a conflict and leaves existing profiles unchanged.
 - [ ] Production configuration, live payments and deployment are deferred until user testing and feedback.
 
 ### Local service benchmark

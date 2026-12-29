@@ -7,6 +7,7 @@ import 'student.dart';
 import 'memberships.dart';
 import 'attendance.dart';
 import 'workspace.dart';
+import 'student_import.dart';
 
 class StudentsPage extends ConsumerStatefulWidget {
   const StudentsPage(this.branch, {super.key});
@@ -127,6 +128,27 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       appBar: AppBar(
         title: Text(self ? 'My profile' : 'Students'),
         actions: [
+          if (widget.branch.role == 'owner')
+            IconButton(
+              tooltip: 'Import students',
+              icon: const Icon(Icons.upload_file),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final changed = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => StudentImportPage(widget.branch),
+                        ),
+                      );
+                      if (mounted && changed == true) {
+                        search.clear();
+                        archived = false;
+                        query = '';
+                        await load();
+                      }
+                    },
+            ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: busy ? null : () => load(),

@@ -3,6 +3,58 @@ info: {title: Lefyi local workspace, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{bearer: []}]
 paths:
+  /me/branches/{branch}/students/import:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    post:
+      operationId: importStudents
+      description: Owner-only CSV preview and atomic creation. Send the parsed rows with commit false for validation, then true to recheck and create. Reuse the key for retries of the same batch. Row 2 is the first record after the header.
+      parameters:
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rows, commit]
+              properties:
+                commit: {type: boolean}
+                rows:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [code, name]
+                    properties:
+                      code: {type: string}
+                      name: {type: string}
+                      phone: {type: [string, 'null']}
+      responses:
+        '200':
+          description: Preview, validation issues or committed count. Any row error prevents the entire batch from being inserted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, errors]
+                properties:
+                  created: {type: integer, minimum: 0, maximum: 100}
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      required: [row, message]
+                      properties:
+                        row: {type: integer}
+                        message: {type: string}
+        '400': {description: Invalid request or batch size}
+        '403': {description: Owner role required}
+        '404': {description: Branch unavailable}
+        '409': {description: Concurrent duplicate or mismatched retry}
   /me/branches/{branch}/lockers:
     parameters:
       - {$ref: '#/components/parameters/Branch'}

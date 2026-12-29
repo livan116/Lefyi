@@ -1,11 +1,49 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lefyi/features/workspace.dart';
 import 'package:lefyi/features/lockers.dart';
+import 'package:lefyi/features/student_import.dart';
 import 'package:lefyi/features/student.dart';
 import 'package:lefyi/features/seats.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
+  test('roster maps reordered columns, escaped quotes and optional phones', () {
+    final rows = parseRoster(
+      '\uFEFFName,Code,Phone\r\n"Test, ""Demo""",s-1,\r\n',
+    );
+    expect(rows, [
+      {'code': 'S-1', 'name': 'Test, "Demo"'},
+    ]);
+    for (final invalid in [
+      'code,name\nS1',
+      'code,code\nA,B',
+      'code,name\nA,"broken',
+      'code,name,extra\nA,B,C',
+    ]) {
+      expect(() => parseRoster(invalid), throwsFormatException);
+    }
+  });
+  test('roster validation detects already imported codes', () async {
+    final api = WorkspaceApi(endpoint);
+    addTearDown(api.dispose);
+    await api.login('owner');
+    final branch = (await api.load(null)).branches
+        .firstWhere((b) => b.name == 'Central')
+        .id;
+    const key = '48364736-7314-4487-8df6-88af3e05c345';
+    final rows = parseRoster('code,name\nIMPORT-DEMO,Example Import');
+    final result = await api.importStudents(branch, key, rows, commit: true);
+    expect(result['created'], 1);
+    final preview = await api.importStudents(
+      branch,
+      const Uuid().v4(),
+      rows,
+      commit: false,
+    );
+    expect(preview['errors'], [
+      {'row': 2, 'message': 'Code already registered'},
+    ]);
+  });
   test('locker amounts preserve paise without rounding', () {
     expect(lockerPaise('100.09'), 10009);
     expect(lockerPaise('0.1'), 10);
