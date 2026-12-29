@@ -507,4 +507,12 @@ export async function applySchema(admin: Client) {
     await admin.query(
       readFileSync("migrations/040_student_import.sql", "utf8"),
     );
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.enquiry_activity') AS installed",
+      )
+    ).rows[0].installed
+  )
+    await admin.query(readFileSync("migrations/041_admissions.sql", "utf8"));
 }

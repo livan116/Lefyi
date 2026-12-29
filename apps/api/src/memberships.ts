@@ -36,7 +36,7 @@ function span(start: string, end: string) {
   return (minutes(end) - minutes(start) + 1440) % 1440;
 }
 
-type Access = {
+export type Access = {
   org: string;
   role: string;
   zone: string;
@@ -107,7 +107,7 @@ function admissionInput(body: unknown) {
 
 export class Memberships {
   constructor(private db: PrismaClient) {}
-  private run<T>(
+  protected run<T>(
     actor: string,
     branch: string,
     fn: (tx: Prisma.TransactionClient, access: Access) => Promise<T>,
@@ -484,122 +484,137 @@ export class Memberships {
     body: unknown,
     renews: string | null = null,
   ) {
+    return this.run(actor, branch, (tx, scope) =>
+      this.admitInTransaction(
+        tx,
+        scope,
+        actor,
+        branch,
+        student,
+        key,
+        requestId,
+        body,
+        renews,
+      ),
+    );
+  }
+  protected async admitInTransaction(
+    tx: Prisma.TransactionClient,
+    scope: Access,
+    actor: string,
+    branch: string,
+    student: string,
+    key: string,
+    requestId: string,
+    body: unknown,
+    renews: string | null = null,
+  ) {
     const admission = renews ? null : admissionInput(body);
-    return this.run(actor, branch, async (tx, scope) => {
-      const { org } = scope;
-      if (scope.role !== "owner") throw new ForbiddenException();
-      const [profile] = await tx.$queryRaw<
-        { archived: boolean }[]
-      >`SELECT archived FROM student_profile
+    const { org } = scope;
+    if (scope.role !== "owner") throw new ForbiddenException();
+    const [profile] = await tx.$queryRaw<
+      { archived: boolean }[]
+    >`SELECT archived FROM student_profile
  WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND id=${student}::uuid FOR UPDATE`;
-      if (!profile) throw new NotFoundException();
-      let term = admission;
-      let reviewing = false;
-      if (renews) {
-        if (
-          !body ||
-          typeof body !== "object" ||
-          ![
-            "allowCredit,branchVersion",
-            "allowCredit,approveRequest,branchVersion",
-          ].includes(Object.keys(body).sort().join(","))
-        )
-          throw new BadRequestException();
-        const { allowCredit, branchVersion } = body as Record<string, unknown>;
-        if ("approveRequest" in body && body.approveRequest !== true)
-          throw new BadRequestException();
-        reviewing = "approveRequest" in body;
-        if (
-          typeof allowCredit !== "boolean" ||
-          typeof branchVersion !== "number" ||
-          !Number.isSafeInteger(branchVersion) ||
-          branchVersion < 1
-        )
-          throw new BadRequestException();
-        const [source] = await tx.$queryRaw<
-          Membership[]
-        >`SELECT ${columns} FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid AND id=${renews}::uuid`;
-        if (!source) throw new NotFoundException();
-        if (allowCredit !== source.pricePaise > 0)
-          throw new ConflictException();
-        term = {
-          start: source.endExclusive,
-          seatId: source.seatId,
-          planId:
-            source.planVersion === "pilot-week-v1" ? null : source.planVersion,
-          branchVersion,
-        };
-      }
-      if (!term) throw new BadRequestException();
-      const { start, seatId, branchVersion, planId } = term;
-      const [prior] = await tx.$queryRaw<
-        Membership[]
-      >`SELECT ${columns} FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND actor=${actor} AND request_key=${key}::uuid`;
-      if (prior) {
-        if (
-          prior.studentId !== student.toLowerCase() ||
-          prior.renews !== renews ||
-          prior.seatId !== seatId ||
-          prior.start !== start ||
-          prior.planVersion !== (planId ?? "pilot-week-v1")
-        )
-          throw new ConflictException();
-        return prior;
-      }
-      if (renews) {
-        const [open] =
-          (await tx.$queryRaw`SELECT 1 FROM sandbox_order WHERE renewal_source=${renews}::uuid AND state IN ('pending','review')`) as unknown[];
-        if (open) throw new ConflictException();
-        const [request] = await tx.$queryRaw<
-          { state: string }[]
-        >`SELECT state FROM renewal_request WHERE membership_id=${renews}::uuid`;
-        if (reviewing !== (request?.state === "pending"))
-          throw new ConflictException();
-      }
+    if (!profile) throw new NotFoundException();
+    let term = admission;
+    let reviewing = false;
+    if (renews) {
       if (
-        profile.archived ||
-        scope.version !== branchVersion ||
-        !scope.configured ||
-        scope.zone !== "Asia/Kolkata"
+        !body ||
+        typeof body !== "object" ||
+        ![
+          "allowCredit,branchVersion",
+          "allowCredit,approveRequest,branchVersion",
+        ].includes(Object.keys(body).sort().join(","))
+      )
+        throw new BadRequestException();
+      const { allowCredit, branchVersion } = body as Record<string, unknown>;
+      if ("approveRequest" in body && body.approveRequest !== true)
+        throw new BadRequestException();
+      reviewing = "approveRequest" in body;
+      if (
+        typeof allowCredit !== "boolean" ||
+        typeof branchVersion !== "number" ||
+        !Number.isSafeInteger(branchVersion) ||
+        branchVersion < 1
+      )
+        throw new BadRequestException();
+      const [source] = await tx.$queryRaw<
+        Membership[]
+      >`SELECT ${columns} FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid AND id=${renews}::uuid`;
+      if (!source) throw new NotFoundException();
+      if (allowCredit !== source.pricePaise > 0) throw new ConflictException();
+      term = {
+        start: source.endExclusive,
+        seatId: source.seatId,
+        planId:
+          source.planVersion === "pilot-week-v1" ? null : source.planVersion,
+        branchVersion,
+      };
+    }
+    if (!term) throw new BadRequestException();
+    const { start, seatId, branchVersion, planId } = term;
+    const [prior] = await tx.$queryRaw<
+      Membership[]
+    >`SELECT ${columns} FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND actor=${actor} AND request_key=${key}::uuid`;
+    if (prior) {
+      if (
+        prior.studentId !== student.toLowerCase() ||
+        prior.renews !== renews ||
+        prior.seatId !== seatId ||
+        prior.start !== start ||
+        prior.planVersion !== (planId ?? "pilot-week-v1")
       )
         throw new ConflictException();
-      const [seat] =
-        seatId === null
-          ? [{ label: "Floating" }]
-          : await tx.$queryRaw<
-              { label: string }[]
-            >`SELECT label FROM seat WHERE id=${seatId}::uuid AND organization_id=${org}::uuid AND branch_id=${branch}::uuid`;
-      if (!seat) throw new NotFoundException();
-      const plan = await this.resolve(tx, scope, branch, planId);
-      const [eligible] = await tx.$queryRaw<
-        unknown[]
-      >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+${366 - plan.days}::int`;
-      if (!eligible) throw new UnprocessableEntityException();
-      await checkClosures(
-        tx,
-        branch,
-        start,
-        plan.days,
-        plan.closes,
-        plan.opens,
-      );
-      const [saved] = await tx.$queryRaw<
-        Membership[]
-      >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id,plan_id,plan_name,renews)
+      return prior;
+    }
+    if (renews) {
+      const [open] =
+        (await tx.$queryRaw`SELECT 1 FROM sandbox_order WHERE renewal_source=${renews}::uuid AND state IN ('pending','review')`) as unknown[];
+      if (open) throw new ConflictException();
+      const [request] = await tx.$queryRaw<
+        { state: string }[]
+      >`SELECT state FROM renewal_request WHERE membership_id=${renews}::uuid`;
+      if (reviewing !== (request?.state === "pending"))
+        throw new ConflictException();
+    }
+    if (
+      profile.archived ||
+      scope.version !== branchVersion ||
+      !scope.configured ||
+      scope.zone !== "Asia/Kolkata"
+    )
+      throw new ConflictException();
+    const [seat] =
+      seatId === null
+        ? [{ label: "Floating" }]
+        : await tx.$queryRaw<
+            { label: string }[]
+          >`SELECT label FROM seat WHERE id=${seatId}::uuid AND organization_id=${org}::uuid AND branch_id=${branch}::uuid`;
+    if (!seat) throw new NotFoundException();
+    const plan = await this.resolve(tx, scope, branch, planId);
+    const [eligible] = await tx.$queryRaw<
+      unknown[]
+    >`SELECT 1 WHERE ${start}::date BETWEEN (now() AT TIME ZONE ${scope.zone})::date+1 AND (now() AT TIME ZONE ${scope.zone})::date+${366 - plan.days}::int`;
+    if (!eligible) throw new UnprocessableEntityException();
+    await checkClosures(tx, branch, start, plan.days, plan.closes, plan.opens);
+    const [saved] = await tx.$queryRaw<
+      Membership[]
+    >`INSERT INTO fixed_membership(organization_id,branch_id,student_id,seat_id,seat_label,plan_version,price_paise,first_day,end_exclusive,opens,closes,zone,actor,request_key,request_id,plan_id,plan_name,renews)
  SELECT organization_id,id,${student}::uuid,${seatId}::uuid,${seat.label},${plan.id},${plan.pricePaise}::int,${start}::date,${start}::date+${plan.days}::int,${plan.opens}::time,${plan.closes}::time,zone,${actor},${key}::uuid,${requestId}::uuid,${planId}::uuid,${plan.name},${renews}::uuid
  FROM branch WHERE id=${branch}::uuid AND organization_id=${org}::uuid
  ON CONFLICT DO NOTHING RETURNING ${columns}`;
-      if (!saved) throw new ConflictException();
-      if (seatId === null) return saved;
-      await tx.$executeRaw`UPDATE reservation SET status='expired',updated_at=now() WHERE seat_id=${seatId}::uuid AND branch_id=${branch}::uuid AND status='hold' AND expires_at<=clock_timestamp()`;
-      const count =
-        await tx.$executeRaw`INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends,status,expires_at,membership_id)
+    if (!saved) throw new ConflictException();
+    if (seatId === null) return saved;
+    await tx.$executeRaw`UPDATE reservation SET status='expired',updated_at=now() WHERE seat_id=${seatId}::uuid AND branch_id=${branch}::uuid AND status='hold' AND expires_at<=clock_timestamp()`;
+    const count =
+      await tx.$executeRaw`INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends,status,expires_at,membership_id)
  SELECT organization_id,branch_id,seat_id,actor,gen_random_uuid(),(first_day+i+opens) AT TIME ZONE zone,
  (first_day+i+(closes<opens)::int+closes) AT TIME ZONE zone,'reserved',NULL,id
  FROM fixed_membership CROSS JOIN generate_series(0,${plan.days - 1}::int) AS dates(i)
  WHERE id=${saved.id}::uuid ORDER BY i ON CONFLICT DO NOTHING`;
-      if (count !== plan.days) throw new ConflictException();
-      return saved;
-    });
+    if (count !== plan.days) throw new ConflictException();
+    return saved;
   }
 }

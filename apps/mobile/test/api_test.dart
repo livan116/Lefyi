@@ -189,6 +189,37 @@ void main() {
       'days': 3,
     }, planKey);
     expect((await api.plans(id)).singleWhere((p) => p.id == plan.id).days, 3);
+    final today = DateTime.now().toUtc().add(const Duration(minutes: 330));
+    final enquiry = await api.saveEnquiry(id, const Uuid().v4(), {
+      'action': 'create',
+      'plan': plan.id,
+      'start': dateLabel(today.add(const Duration(days: 100))),
+      'followUp': dateLabel(today),
+      'name': 'Demo visitor',
+      'source': 'walk-in',
+      'seat': null,
+      'budget': null,
+      'phone': null,
+      'consent': false,
+    });
+    final visit = await api.saveEnquiry(id, const Uuid().v4(), {
+      'action': 'visit',
+      'id': enquiry['id'],
+      'version': enquiry['version'],
+      'reason': null,
+      'followUp': dateLabel(today),
+    });
+    expect(visit['stage'], 'visit');
+    final due = await api.enquiries(id, 'due', 0);
+    expect((due['counts'] as Map)['due'], greaterThan(0));
+    final lost = await api.saveEnquiry(id, const Uuid().v4(), {
+      'action': 'lost',
+      'id': enquiry['id'],
+      'version': visit['version'],
+      'reason': 'Demo visit ended',
+      'followUp': null,
+    });
+    expect(lost['stage'], 'lost');
     final renewalStudent =
         (await api.students(
           id,

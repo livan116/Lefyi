@@ -15,6 +15,7 @@ import '../features/staff.dart';
 import '../features/closures.dart';
 import '../features/tickets.dart';
 import '../features/lockers.dart';
+import '../features/admissions.dart';
 import '../features/first_hall.dart';
 
 ThemeData theme(bool dark) {
@@ -217,6 +218,12 @@ class Shell extends ConsumerWidget {
               ),
               label: Text(branch.role == 'student' ? 'My profile' : 'Students'),
             ),
+            if (branch.role != 'student')
+              TextButton.icon(
+                onPressed: () => openPage(AdmissionsPage(branch)),
+                icon: const Icon(Icons.person_add_alt),
+                label: const Text('Admissions & waitlist'),
+              ),
             TextButton.icon(
               onPressed: () => openPage(LockersPage(branch)),
               icon: const Icon(Icons.lock_outline),

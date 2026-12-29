@@ -2975,6 +2975,161 @@ test("isolated directory and persistent preference", async (t) => {
     },
   );
   await t.test(
+    "enquiry matching holds every session, expires and admits exactly once",
+    async () => {
+      const scope = branches[0].id;
+      const url = path + "/" + scope + "/enquiries";
+      const send = (token: string, body: object, key = randomUUID()) =>
+        http
+          .post(url)
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(body);
+      const list = (view: string) =>
+        http.get(url).set("Authorization", staff).query({ view });
+      await http.get(url).set("Authorization", student).expect(403);
+      await http
+        .get(path + "/" + other.id + "/enquiries")
+        .set("Authorization", owner)
+        .expect(404);
+      const {
+        rows: [{ id: plan, start, today }],
+      } = await admin.query(
+        `INSERT INTO shift_plan(organization_id,branch_id,name,days,opens,closes,branch_version,actor,request_key,request_id,price_paise)
+    SELECT organization_id,id,'Desk offer',3,opens,closes,version,'demo:owner',gen_random_uuid(),gen_random_uuid(),9999 FROM branch WHERE id=$1 RETURNING id,((now() AT TIME ZONE 'Asia/Kolkata')::date+205)::text AS start,(now() AT TIME ZONE 'Asia/Kolkata')::date::text AS today`,
+        [scope],
+      );
+      await admin.query(
+        "INSERT INTO seat(organization_id,branch_id,label,created_by) SELECT organization_id,id,'WAIT-1','demo:owner' FROM branch WHERE id=$1",
+        [scope],
+      );
+      const create = {
+        action: "create",
+        name: "Example",
+        phone: null,
+        consent: false,
+        source: "walk-in",
+        plan,
+        start,
+        followUp: today,
+        seat: "WAIT-1",
+        budget: 9999,
+      };
+      await send(student, create).expect(403);
+      await send(staff, { ...create, consent: true }).expect(400);
+      const queue = async (name: string, budget = 9999) => {
+        const { id } = (
+          await send(staff, { ...create, name, budget }).expect(201)
+        ).body;
+        const move = {
+          action: "waiting",
+          version: 1,
+          id,
+          followUp: today,
+          reason: null,
+        };
+        await send(staff, { ...move, action: "contacted" }).expect(409);
+        await send(staff, move).expect(201);
+        await send(staff, move).expect(409);
+        return id;
+      };
+      const contact = { ...create, consent: true, phone: "+919000000000" };
+      const visitor = (await send(staff, contact).expect(201)).body;
+      await send(staff, contact).expect(409);
+      const revoke = { action: "revoke", id: visitor.id, version: 1 };
+      await send(staff, revoke).expect(201);
+      assert.equal((await list("new").expect(200)).body.items[0].phone, null);
+      await send(staff, {
+        ...revoke,
+        version: 2,
+        action: "trial",
+        followUp: today,
+        reason: null,
+      }).expect(409);
+      await send(staff, {
+        ...revoke,
+        version: 2,
+        action: "visit",
+        followUp: today,
+        reason: null,
+      }).expect(201);
+      await send(staff, {
+        ...revoke,
+        version: 3,
+        action: "trial",
+        followUp: today,
+        reason: null,
+      }).expect(201);
+      await send(staff, {
+        ...revoke,
+        version: 4,
+        action: "completed",
+        followUp: today,
+        reason: null,
+      }).expect(201);
+      await send(staff, {
+        ...revoke,
+        version: 5,
+        action: "lost",
+        followUp: null,
+        reason: "Changed plans",
+      }).expect(201);
+      await queue("Lower budget", 500);
+      const first = await queue("First"),
+        second = await queue("Second");
+      assert.equal((await list("due").expect(200)).body.counts.due, 3);
+      const match = { action: "match" };
+      await send(staff, match).expect(403);
+      const offers = await Promise.all([
+        send(owner, match),
+        send(owner, match),
+      ]);
+      assert.deepEqual(offers.map((o) => o.status).sort(), [201, 409]);
+      assert.equal(offers.find((o) => o.status === 201)!.body.id, first);
+      const offered = async () =>
+        (await list("offered").expect(200)).body.items;
+      assert.equal((await offered())[0].live, true);
+      const expired = await admin.query(
+        "UPDATE reservation SET expires_at=clock_timestamp()-interval '1 second' WHERE id IN (SELECT unnest(holds) FROM enquiry WHERE id=$1)",
+        [first],
+      );
+      assert.equal(expired.rowCount, 3);
+      const admit = {
+        action: "admit",
+        price: 9999,
+        id: first,
+        version: 3,
+        code: "ENROLLED-1",
+      };
+      await send(owner, admit).expect(409);
+      assert.equal((await send(owner, match).expect(201)).body.id, second);
+      await send(owner, { ...admit, id: second, code: "DEMO-001" }).expect(409);
+      assert.equal(
+        (await offered()).find((v: { id: string }) => v.id === second).live,
+        true,
+      );
+      const key = randomUUID();
+      const result = await send(owner, { ...admit, id: second }, key).expect(
+        201,
+      );
+      await send(owner, { ...admit, id: second }, key).expect(201, result.body);
+      await send(owner, { ...admit, id: second }).expect(409);
+      const converted = (await list("admitted").expect(200)).body;
+      assert.equal(converted.items[0].student.code, "ENROLLED-1");
+      assert.equal(converted.sources[0].admitted, 1);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT r.id FROM enquiry e JOIN reservation r ON r.membership_id=e.membership_id JOIN fixed_membership m ON m.id=e.membership_id WHERE e.id=$1 AND r.status='reserved' AND m.price_paise=9999 AND m.invoice_number IS NOT NULL",
+            [second],
+          )
+        ).rowCount,
+        3,
+      );
+      assert.deepEqual(await store.db.$queryRaw`SELECT * FROM enquiry`, []);
+    },
+  );
+  await t.test(
     "owner imports validate all rows, commit once and preserve the audit trail",
     async () => {
       const scope = branches[0].id;
@@ -3133,6 +3288,8 @@ test("isolated directory and persistent preference", async (t) => {
           "locker_booking",
           "locker_event",
           "student_import",
+          "enquiry",
+          "enquiry_activity",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

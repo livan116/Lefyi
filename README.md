@@ -2,6 +2,14 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Test admissions and waitlist matching
+
+1. Sign in as owner and open a branch with hours, seats and a shift plan. Open **Admissions & waitlist** and choose **New enquiry**. Use synthetic details. Contact permission is optional for walk-ins.
+2. Pick a plan, future start and follow-up. The seat label and total budget are optional. Check **Due today or earlier**, schedule a visit and record a trial. Scheduling here records a follow-up date only.
+3. Choose **Join waitlist** and set the next follow-up. Create a second enquiry for the same seat and dates. As owner, open **Waitlist** and choose **Hold next available seat**. The oldest eligible request gets a ten-minute offer covering every session. The matcher skips over-budget plans, holidays, outdated plan versions and occupied seats. Trial dates do not block seats.
+4. Open **Offers** and refresh before accepting. **Return to queue** releases remaining holds and moves the request to the back. After expiry, run matching again for the next eligible person. A request can receive up to three offers. No automatic messages are sent.
+5. To accept on behalf of the visitor, choose **Confirm admission** and enter a fresh student code. Check **Admitted → Membership & invoice**. A paid plan creates an outstanding balance. Confirming the admission never records a payment. Duplicate codes or an existing profile with the same phone require manual review.
+
 ## Test a student import
 
 Sign in as owner and open **Students → Import students** using the upload icon. Choose [sample-students.csv](docs/sample-students.csv), preview both rows, check for conflicts and confirm. Search for `SAMPLE-001` after reopening the branch. Choose the same file again to check that the preview reports duplicate codes without changing the roster.

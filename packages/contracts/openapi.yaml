@@ -3,6 +3,115 @@ info: {title: Lefyi local workspace, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{bearer: []}]
 paths:
+  /me/branches/{branch}/enquiries:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: listEnquiries
+      description: Branch team only. Dates use branch time. Contact numbers are hidden without consent. Counts cover the branch across all pages.
+      parameters:
+        - {in: query, name: view, schema: {type: string, default: open, enum: [all, open, due, new, contacted, visit, trial, completed, waiting, offered, admitted, lost]}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 99999}}
+      responses:
+        '200':
+          description: Enquiries, stage totals and conversions by source
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more, counts, sources]
+                properties:
+                  more: {type: boolean}
+                  counts: {type: object, additionalProperties: {type: integer}}
+                  sources: {type: array, items: {type: object, required: [source, total, admitted]}}
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, name, stage, version, plan, price, start, attempts, live, consent]
+                      properties:
+                        id: {type: string, format: uuid}
+                        version: {type: integer}
+                        stage: {type: string}
+                        price: {type: integer, description: Plan fee in paise}
+                        live: {type: boolean, description: All sessions held at read time}
+                        expiry: {type: [string, 'null'], description: Branch time}
+                        student: {type: [object, 'null']}
+        '403': {description: Staff access required}
+        '404': {description: No branch access}
+    post:
+      operationId: changeEnquiry
+      description: Owners can match the oldest eligible request and accept an offer. Every action after creation except match requires the current version. No outbound messages or payments.
+      parameters:
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, name, phone, consent, source, seat, budget, plan, start, followUp]
+                  properties:
+                    action: {const: create}
+                    name: {type: string, maxLength: 100}
+                    phone: {type: [string, 'null']}
+                    consent: {type: boolean}
+                    source: {enum: [walk-in, phone, referral, online]}
+                    seat: {type: [string, 'null'], description: Preferred seat label}
+                    budget: {type: [integer, 'null'], description: Total budget in paise}
+                    plan: {type: string, format: uuid}
+                    start: {type: string, format: date}
+                    followUp: {type: string, format: date}
+                - type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action: {const: match}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id, version, followUp, reason]
+                  properties:
+                    action: {enum: [contacted, visit, trial, completed, follow, waiting, lost]}
+                    id: {type: string, format: uuid}
+                    version: {type: integer}
+                    followUp: {type: [string, 'null'], format: date, description: Null for lost}
+                    reason: {type: [string, 'null'], description: Required for lost and null otherwise}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id, version]
+                  properties:
+                    action: {const: revoke}
+                    id: {type: string, format: uuid}
+                    version: {type: integer}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id, version, price, code]
+                  properties:
+                    action: {const: admit}
+                    id: {type: string, format: uuid}
+                    version: {type: integer}
+                    price: {type: integer, description: Confirmed price in paise}
+                    code: {type: string, maxLength: 20}
+      responses:
+        '201':
+          description: Saved enquiry version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, version, stage]
+                properties:
+                  id: {type: string, format: uuid}
+                  version: {type: integer}
+                  stage: {type: string}
+        '400': {description: Invalid action or fields}
+        '403': {description: Insufficient role}
+        '404': {description: Branch or enquiry unavailable}
+        '409': {description: No match, stale version, expired offer or conflicting record}
+        '422': {description: Dates no longer available}
   /me/branches/{branch}/students/import:
     parameters:
       - {$ref: '#/components/parameters/Branch'}

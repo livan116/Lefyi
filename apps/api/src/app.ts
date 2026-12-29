@@ -38,6 +38,7 @@ import { Staff } from "./staff";
 import { Closures } from "./closures";
 import { Tickets } from "./tickets";
 import { Lockers } from "./lockers";
+import { Admissions } from "./admissions";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DemoIdentity, type Identity } from "./identity";
 
@@ -56,6 +57,7 @@ class DirectoryController {
     private closures: Closures,
     private tickets: Tickets,
     private lockers: Lockers,
+    private admissions: Admissions,
     private collections: Collections,
   ) {}
   @Get("branches/:id/collections")
@@ -135,6 +137,32 @@ class DirectoryController {
         ticket,
       ),
       { type: "image/jpeg", disposition: 'inline; filename="ticket.jpg"' },
+    );
+  }
+  @Get("branches/:id/enquiries")
+  async enquiries(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.admissions.list(
+      await this.auth.verify(bearer(header)),
+      id,
+      query,
+    );
+  }
+  @Post("branches/:id/enquiries")
+  async manageEnquiry(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    return this.admissions.change(
+      await this.auth.verify(bearer(header)),
+      id,
+      key,
+      body,
     );
   }
   @Get("branches/:id/lockers")
@@ -1070,6 +1098,7 @@ export async function createApp(store: Workspaces, identity: Identity) {
       { provide: Closures, useValue: new Closures(store.db) },
       { provide: Tickets, useValue: new Tickets(store.db) },
       { provide: Lockers, useValue: new Lockers(store.db) },
+      { provide: Admissions, useValue: new Admissions(store.db) },
       { provide: Staff, useValue: new Staff(store.db) },
       { provide: Capacity, useValue: new Capacity(store.db) },
       { provide: Students, useValue: new Students(store.db) },

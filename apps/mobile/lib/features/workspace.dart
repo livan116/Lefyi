@@ -811,6 +811,36 @@ class WorkspaceApi {
     );
   }
 
+  Future<Map<String, dynamic>> enquiries(
+    String branch,
+    String view,
+    int offset,
+  ) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/enquiries',
+      options: _options,
+      queryParameters: {'view': view, 'offset': offset},
+      cancelToken: _cancel,
+    );
+    return response.data!;
+  }
+
+  Future<Map<String, dynamic>> saveEnquiry(
+    String branch,
+    String key,
+    Map<String, Object?> body,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/enquiries',
+      options: options,
+      data: body,
+      cancelToken: _cancel,
+    );
+    return response.data!;
+  }
+
   Future<Map<String, dynamic>> importStudents(
     String branch,
     String key,
