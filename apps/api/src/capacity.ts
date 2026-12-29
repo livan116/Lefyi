@@ -83,6 +83,58 @@ export class Capacity {
       return row;
     });
   }
+  place(
+    actor: string,
+    branch: string,
+    seat: string,
+    key: string,
+    body: unknown,
+  ) {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Object.keys(body).sort().join() !==
+        "attributes,column,floor,room,row,version"
+    )
+      throw new BadRequestException();
+    const { floor, room, row, column, version, attributes } = body as Record<
+      string,
+      unknown
+    >;
+    const name = (v: unknown): v is string =>
+      typeof v === "string" &&
+      /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]{0,31}$/u.test(v) &&
+      v.trim() === v &&
+      !v.includes("  ");
+    const coord = (v: unknown): v is number =>
+      typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 30;
+    if (
+      !name(floor) ||
+      !name(room) ||
+      !coord(row) ||
+      !coord(column) ||
+      typeof version !== "number" ||
+      !Number.isInteger(version) ||
+      version < 0 ||
+      version > 2147483646 ||
+      !Array.isArray(attributes) ||
+      attributes.length > 4 ||
+      new Set(attributes).size !== attributes.length ||
+      !attributes.every((t) =>
+        ["AC", "Window", "Socket", "Private cabin"].includes(t),
+      )
+    )
+      throw new BadRequestException();
+    return this.run(actor, branch, async (tx, s) => {
+      if (s.role !== "owner") throw new ForbiddenException();
+      const [saved] = await tx.$queryRaw<
+        { version: number }[]
+      >`SELECT place_seat(${branch}::uuid,${seat}::uuid,${key}::uuid,${version}::int,${floor},${room},${row}::int,${column}::int,${attributes.sort()}::text[]) AS version`;
+      if (saved.version < 0) throw new NotFoundException();
+      if (!saved.version) throw new ConflictException();
+      return saved;
+    });
+  }
   private async window(
     tx: Prisma.TransactionClient,
     s: Scope,
@@ -118,6 +170,7 @@ export class Capacity {
       return tx.$queryRaw<
         { id: string; label: string; available: boolean }[]
       >`SELECT s.id,s.label,conflict.id IS NULL AS available,
+ placement.layout,
  conflict.status AS state,conflict.maintenance_reason AS reason,
  CASE WHEN (conflict.status='hold' AND (conflict.actor=${actor} OR ${s.role === "owner"}::boolean))
  OR (conflict.status='blocked' AND conflict.maintenance_reason IS NOT NULL AND ${s.role === "owner"}::boolean)
@@ -125,6 +178,9 @@ export class Capacity {
  to_char(conflict.starts AT TIME ZONE ${s.zone},'YYYY-MM-DD HH24:MI') AS "busyFrom",
  to_char(conflict.ends AT TIME ZONE ${s.zone},'YYYY-MM-DD HH24:MI') AS "busyUntil"
  FROM seat s LEFT JOIN LATERAL (
+ SELECT jsonb_build_object('version',version,'floor',floor_name,'room',room,'row',grid_row,'column',grid_col,'attributes',attributes) AS layout
+ FROM seat_layout_version WHERE branch_id=s.branch_id AND seat_id=s.id ORDER BY version DESC LIMIT 1
+ ) placement ON true LEFT JOIN LATERAL (
  SELECT r.* FROM reservation r WHERE r.seat_id=s.id AND r.organization_id=s.organization_id AND r.branch_id=s.branch_id
  AND r.status IN ('hold','reserved','blocked') AND (r.status!='hold' OR r.expires_at>clock_timestamp())
  AND tstzrange(r.starts,r.ends,'[)') && tstzrange(${a},${b},'[)') ORDER BY r.starts LIMIT 1) conflict ON true

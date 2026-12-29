@@ -294,6 +294,24 @@ class DirectoryController {
       query,
     );
   }
+  @Post("branches/:id/seats/:seat/layout")
+  async placeSeat(
+    @Headers("authorization") header: string,
+    @Param("id", uuid) id: string,
+    @Param("seat", uuid) seat: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.capacity.place(
+      await this.auth.verify(bearer(header)),
+      id,
+      seat,
+      nonce,
+      body,
+    );
+  }
   @Post("branches/:id/seats/:seat/maintenance")
   async blockSeat(
     @Headers("authorization") header: string,

@@ -2,6 +2,13 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Test a seat layout
+
+1. As owner, open **Seats**, choose a valid future interval and open **Seat map**. The branch total includes unplaced seats. Room totals include only seats assigned to that floor and room.
+2. Tap an unplaced seat. Enter a floor, room and position from row 1–30 and column 1–30. Choose AC, Window, Socket or Private cabin as appropriate. Save and reopen the map to confirm persistence.
+3. Long press a marker and drop it onto an empty cell, then confirm. Alternatively, open **Room list**, tap the seat and edit its coordinates. Entering a different room or floor moves the marker. Reservations stay attached to the same physical seat.
+4. Try assigning another seat to the same cell. A conflict refreshes the map without overwriting the first seat. Staff can inspect the layout and interval availability. Only owners can reposition seats.
+
 ## Test a voluntary day pass
 
 1. Sign in as a linked student. In a fixed membership with at least two purchased sessions, open **Session releases** and choose a future date. Review the seat and replacement times in IST. Confirm **List session**. The original seat stays booked until sold.

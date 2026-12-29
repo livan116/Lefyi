@@ -356,6 +356,24 @@ void main() {
       id,
       maintenance,
     )).firstWhere((s) => s.label == 'A-004');
+    if (seat.layout == null) {
+      final key = const Uuid().v4();
+      final layout = <String, Object>{
+        'floor': 'Test',
+        'room': 'Demo 004',
+        'version': 0,
+        'row': 1,
+        'column': 1,
+        'attributes': ['Socket'],
+      };
+      await api.placeSeat(id, seat.id, key, layout);
+      await api.placeSeat(id, seat.id, key, layout);
+      final saved = (await api.seats(
+        id,
+        maintenance,
+      )).firstWhere((s) => s.id == seat.id);
+      expect(saved.layout, {...layout, 'version': 1});
+    }
     final blockKey = const Uuid().v4();
     await api.blockSeat(id, seat.id, maintenance, 'repair', blockKey);
     await api.blockSeat(id, seat.id, maintenance, 'repair', blockKey);

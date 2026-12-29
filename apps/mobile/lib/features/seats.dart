@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import 'workspace.dart';
+import 'seat_layout.dart';
 
 String dateLabel(DateTime day) => day.toIso8601String().substring(0, 10);
 Map<String, String> serviceWindow(DateTime day, String start, String end) {
@@ -249,7 +250,28 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
   Widget build(BuildContext context) {
     final list = seats;
     return Scaffold(
-      appBar: AppBar(title: const Text('Seats')),
+      appBar: AppBar(
+        title: const Text('Seats'),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.grid_view),
+            label: const Text('Seat map'),
+            onPressed: busy || list == null
+                ? null
+                : () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => SeatLayoutPage(branch, span),
+                      ),
+                    );
+                    if (mounted) {
+                      await refresh();
+                    }
+                  },
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -358,6 +380,7 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
                               seat.label,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
+                            if (seat.layout != null) Text(seat.details),
                             if (seat.available)
                               FilledButton(
                                 onPressed: () => refresh(hold: seat),

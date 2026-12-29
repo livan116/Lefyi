@@ -1025,10 +1025,39 @@ paths:
                       properties:
                         available: {type: boolean}
                         state: {enum: [hold, blocked, reserved, null]}
+                        layout:
+                          oneOf:
+                            - {$ref: '#/components/schemas/SeatLayout'}
+                            - {type: 'null'}
                         reason: {enum: [repair, cleaning, safety, equipment, null]}
                         busyFrom: {type: [string, 'null']}
                         busyUntil: {type: [string, 'null']}
                         releaseId: {type: [string, 'null'], format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+  /me/branches/{id}/seats/{seat}/layout:
+    post:
+      operationId: placeSeat
+      description: Owner only. Supply the last observed layout version or zero for an unplaced seat. A move preserves the seat ID and bookings.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: seat, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/RequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SeatLayout'}
+      responses:
+        '201':
+          description: Saved revision or original result for a replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: {type: integer, minimum: 1}
+        '409': {description: Stale revision, occupied cell or changed request on retry}
         default: {$ref: '#/components/responses/Error'}
   /me/branches/{id}/seats/{seat}/maintenance:
     post:
@@ -1828,6 +1857,21 @@ components:
         opens: {type: string}
         closes: {type: string}
         days: {type: integer, minimum: 1, maximum: 365}
+    SeatLayout:
+      type: object
+      additionalProperties: false
+      required: [floor, room, row, column, attributes, version]
+      properties:
+        floor: {type: string, minLength: 1, maxLength: 32}
+        room: {type: string, minLength: 1, maxLength: 32}
+        row: {type: integer, minimum: 1, maximum: 30}
+        column: {type: integer, minimum: 1, maximum: 30}
+        attributes:
+          type: array
+          uniqueItems: true
+          maxItems: 4
+          items: {enum: [AC, Window, Socket, Private cabin]}
+        version: {type: integer, minimum: 0}
     FixedWeek:
       type: object
       required: [id, studentId, seatId, seat, planVersion, pricePaise, start, endExclusive, opens, closes, zone, status]

@@ -527,7 +527,7 @@ test("isolated directory and persistent preference", async (t) => {
   await choose(staff, lake).expect(404);
   await t.test(
     "overnight holds serialize, retry, expire and allow adjacency",
-    async () => {
+    async (t) => {
       const base = path + "/" + branches[0].id + "/seats";
       const add = (token: string, label: string) =>
         http.post(base).set("Authorization", token).send({ label });
@@ -552,6 +552,63 @@ test("isolated directory and persistent preference", async (t) => {
         .query(span)
         .expect(404);
       assert.equal((await list(staff).expect(200)).body.length, 2);
+      await t.test(
+        "seat placement serializes collisions and keeps the latest authorized revision",
+        async () => {
+          const seats = (await list(owner)).body;
+          const layout = {
+            floor: "Ground",
+            room: "East",
+            row: 2,
+            column: 3,
+            version: 0,
+            attributes: ["Socket", "Window"],
+          };
+          const keys = [randomUUID(), randomUUID()];
+          const save = (
+            i: number,
+            token = owner,
+            data = layout,
+            key = keys[i],
+            url = base,
+          ) =>
+            http
+              .post(url + "/" + seats[i].id + "/layout")
+              .set("Authorization", token)
+              .set("Idempotency-Key", key)
+              .send(data);
+          await save(0, staff).expect(403);
+          await save(0, student).expect(403);
+          await save(
+            0,
+            owner,
+            layout,
+            keys[0],
+            path + "/" + lake + "/seats",
+          ).expect(404);
+          await save(0, owner, { ...layout, column: 31 }).expect(400);
+          await save(0, owner, { ...layout, attributes: ["unknown"] }).expect(
+            400,
+          );
+          const race = await Promise.all([save(0), save(1)]);
+          assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+          const won = race.findIndex((r) => r.status === 201);
+          assert.equal((await save(won).expect(201)).body.version, 1);
+          await save(won, owner, { ...layout, row: 3 }).expect(409);
+          await save(won, owner, layout, randomUUID()).expect(409);
+          await save(1 - won, owner, { ...layout, room: "east" }).expect(409);
+          await save(
+            won,
+            owner,
+            { ...layout, row: 3, version: 1 },
+            randomUUID(),
+          ).expect(201);
+          await save(1 - won, owner, { ...layout, attributes: [] }).expect(201);
+          const seen = (await list(staff).expect(200)).body;
+          assert.deepEqual(seen[won].layout, { ...layout, row: 3, version: 2 });
+          assert.equal(seen[1 - won].available, true);
+        },
+      );
       const hold = (actor: string, key: string, body = span) =>
         http
           .post(base + "/" + id + "/holds")

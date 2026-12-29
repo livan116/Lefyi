@@ -13,6 +13,8 @@ The [brief](Lefyi-Codex-Implementation-Brief.md) governs all requirements includ
 
 ## Evidence required
 
+- [x] [Day-pass and roster CI](https://github.com/livan116/Lefyi/actions/runs/52561321001) passed. Migration 045 adds [floor and room layouts](README.md#test-a-seat-layout), attributes, versioned owner edits, drag and drop, alternate form entry and read-only staff maps. The selected interval drives branch and room availability. Local verification passed across 42 backend tests, 67 Flutter tests, analysis and the role walkthrough. Physical drag gestures remain unverified.
+
 Track §11 targets with device, dataset and load. Cold/warm Android ≤3 s, lists p95 ≤300 ms, critical transactions p95 ≤800 ms. Run synthetic 50 × 2 × 200 data, 50 users then 500. No performance or availability claims before measurement.
 
 Founder decisions remain open per §15 including provider accounts, branding, commercial terms, policy, region, domain, release and distribution. No production authorization.

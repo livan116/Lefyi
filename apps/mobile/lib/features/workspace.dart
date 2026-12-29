@@ -40,6 +40,7 @@ class Directory {
 class Seat {
   Seat(Map<String, dynamic> data)
     : id = data['id'] as String,
+      layout = data['layout'] as Map<String, dynamic>?,
       label = data['label'] as String,
       state = data['state'] as String?,
       reason = data['reason'] as String?,
@@ -49,6 +50,16 @@ class Seat {
       available = data['available'] as bool;
   final String id, label;
   final String? state, reason, releaseId, busyFrom, busyUntil;
+  final Map<String, dynamic>? layout;
+  String get room =>
+      layout == null ? 'Unplaced' : "${layout!['floor']} / ${layout!['room']}";
+  String get details => layout == null
+      ? 'Unplaced'
+      : [
+          room,
+          "Row ${layout!['row']} · Column ${layout!['column']}",
+          ...(layout!['attributes'] as List).cast<String>(),
+        ].join(' · ');
   final bool available;
 }
 
@@ -288,6 +299,22 @@ class WorkspaceApi {
         .cast<Map<String, dynamic>>()
         .map(Seat.new)
         .toList(growable: false);
+  }
+
+  Future<void> placeSeat(
+    String branch,
+    String seat,
+    String key,
+    Map<String, Object> layout,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/seats/$seat/layout',
+      data: layout,
+      options: options,
+      cancelToken: _cancel,
+    );
   }
 
   Future<void> blockSeat(
