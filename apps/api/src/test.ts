@@ -3387,6 +3387,165 @@ test("isolated directory and persistent preference", async (t) => {
       await assert.rejects(store.db.$queryRaw`SELECT * FROM member_change`);
     },
   );
+  await t.test(
+    "voluntary day passes preserve the original booking until an atomic sale",
+    async () => {
+      const branch = branches[0].id,
+        root = path + "/" + branch + "/students",
+        url = root + "/day-passes";
+      const date = (n: number) =>
+        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const {
+        rows: [{ id: profile, version }],
+      } = await admin.query(
+        "SELECT p.id,b.version FROM student_profile p JOIN branch b ON b.id=p.branch_id WHERE p.branch_id=$1 AND p.linked_principal='demo:student'",
+        [branch],
+      );
+      const {
+        rows: [{ id: buyer, code }],
+      } = await admin.query(
+        "SELECT id,code FROM student_profile WHERE branch_id=$1 AND code='CSV-1'",
+        [branch],
+      );
+      const {
+        rows: [{ id: seat }],
+      } = await admin.query(
+        "INSERT INTO seat(organization_id,branch_id,label,created_by) SELECT organization_id,id,'PASS-1','demo:owner' FROM branch WHERE id=$1 RETURNING id",
+        [branch],
+      );
+      const {
+        rows: [{ id: plan }],
+      } = await admin.query(
+        "INSERT INTO shift_plan(organization_id,branch_id,name,days,opens,closes,branch_version,actor,request_key,request_id,price_paise) SELECT organization_id,id,'Day seat',1,opens,closes,version,'demo:owner',gen_random_uuid(),gen_random_uuid(),6500 FROM branch WHERE id=$1 RETURNING id",
+        [branch],
+      );
+      const post = (
+        token: string,
+        body: object,
+        key = randomUUID(),
+        route = url,
+      ) =>
+        http
+          .post(route)
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(body);
+      const base = root + "/" + profile + "/memberships";
+      const term = (
+        await post(
+          owner,
+          { start: date(341), seatId: seat, branchVersion: version },
+          randomUUID(),
+          base,
+        ).expect(201)
+      ).body;
+      const read = (token: string, query: object = {}) =>
+        http.get(url).set("Authorization", token).query(query);
+      const offer = {
+        action: "list",
+        consent: true,
+        term: term.id,
+        seat: "PASS-1",
+        day: date(342),
+        replacement: term.endExclusive,
+        opens: term.opens,
+        closes: term.closes,
+      };
+      await read(staff).expect(403);
+      await read(student).expect(403);
+      await read(student, { term: randomUUID() }).expect(403);
+      await post(owner, offer).expect(403);
+      await post(student, { ...offer, consent: false }).expect(400);
+      await post(student, { ...offer, seat: "PASS-2" }).expect(409);
+      const first = (await post(student, offer).expect(201)).body;
+      await post(student, { action: "withdraw", id: first.id }).expect(201);
+      assert.equal((await read(owner).expect(200)).body.items.length, 0);
+      const key = randomUUID();
+      const { id } = (await post(student, offer, key).expect(201)).body;
+      assert.equal((await post(student, offer, key).expect(201)).body.id, id);
+      await post(student, offer).expect(409);
+      const available = (await read(owner).expect(200)).body.items;
+      assert.equal(available.length, 1);
+      assert.equal(available[0].id, id);
+      const sale = {
+        action: "sell",
+        id,
+        student: buyer,
+        code,
+        plan,
+        price: 6500,
+        allowCredit: true,
+      };
+      await post(staff, sale).expect(403);
+      await post(owner, { ...sale, price: 6501 }).expect(409);
+      const {
+        rows: [{ id: conflict }],
+      } = await admin.query(
+        `INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends)
+     SELECT organization_id,branch_id,seat_id,actor,gen_random_uuid(),starts+interval '1 day',ends+interval '1 day' FROM reservation WHERE membership_id=$1 ORDER BY starts DESC LIMIT 1 RETURNING id`,
+        [term.id],
+      );
+      await post(owner, sale).expect(409);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT id FROM reservation WHERE membership_id=$1 AND status='reserved'",
+            [term.id],
+          )
+        ).rowCount,
+        7,
+      );
+      await admin.query(
+        "UPDATE reservation SET status='released' WHERE id=$1",
+        [conflict],
+      );
+      const keys = [randomUUID(), randomUUID()];
+      const results = await Promise.all(keys.map((k) => post(owner, sale, k)));
+      assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+      const i = results.findIndex((r) => r.status === 201);
+      await post(owner, sale, keys[i]).expect(201, results[i].body);
+      await post(student, { action: "withdraw", id }).expect(409);
+      const sold = await read(student, { term: term.id }).expect(200);
+      assert.equal(sold.body.items[0].state, "sold");
+      assert.doesNotMatch(sold.text, /invoice|buyer|CSV-1/);
+      assert.equal((await read(owner)).body.items.length, 0);
+      const m = (
+        await http.get(base).set("Authorization", student).expect(200)
+      ).body.find((r: { id: string }) => r.id === term.id);
+      assert.equal(m.purchasedDays, 7);
+      assert.equal(m.replacementDay, date(348));
+      assert.equal(m.endExclusive, date(349));
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT id FROM reservation WHERE membership_id=$1 AND status='reserved'",
+            [term.id],
+          )
+        ).rowCount,
+        7,
+      );
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT r.id FROM reservation r JOIN fixed_membership m ON m.id=r.membership_id JOIN seat_release l ON l.pass_id=m.id WHERE l.id=$1 AND m.student_id=$2 AND m.price_paise=6500 AND m.invoice_number=$3 AND r.status='reserved' AND r.starts=l.starts AND r.ends=l.ends",
+            [id, buyer, results[i].body.invoice],
+          )
+        ).rowCount,
+        1,
+      );
+      const next = (
+        await post(
+          owner,
+          { branchVersion: version, allowCredit: false },
+          randomUUID(),
+          base + "/" + term.id + "/renewals",
+        ).expect(201)
+      ).body;
+      assert.equal(next.start, date(349));
+      assert.equal(next.endExclusive, date(356));
+      await assert.rejects(store.db.$queryRaw`SELECT * FROM seat_release`);
+    },
+  );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
   await t.test(
@@ -3482,6 +3641,8 @@ test("isolated directory and persistent preference", async (t) => {
           "member_change",
           "freeze_rule",
           "change_event",
+          "release_event",
+          "seat_release",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

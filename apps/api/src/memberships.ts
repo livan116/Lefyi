@@ -65,7 +65,7 @@ const columns = Prisma.sql`id,student_id AS "studentId",seat_id AS "seatId",seat
  to_char(first_day,'YYYY-MM-DD') AS start,to_char(end_exclusive,'YYYY-MM-DD') AS "endExclusive",
  to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes,zone,
  renews,invoice_number AS "invoiceNumber",currency,discount_paise AS "discountPaise",tax_paise AS "taxPaise",
- purchased_days AS "purchasedDays",to_char(frozen_from,'YYYY-MM-DD') AS "frozenFrom",to_char(frozen_until,'YYYY-MM-DD') AS "frozenUntil",
+ purchased_days AS "purchasedDays",to_char(frozen_from,'YYYY-MM-DD') AS "frozenFrom",to_char(frozen_until,'YYYY-MM-DD') AS "frozenUntil",to_char(replacement_day,'YYYY-MM-DD') AS "replacementDay",
  CASE WHEN now() < ((first_day+opens) AT TIME ZONE zone) THEN 'scheduled'
  WHEN now()>=((frozen_from+opens) AT TIME ZONE zone) AND now()<((frozen_until+opens) AT TIME ZONE zone) THEN 'frozen'
  WHEN now() >= ((end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone) THEN 'expired'
@@ -363,6 +363,86 @@ export class Memberships {
       >`SELECT change_renewal_request(${branch}::uuid,${student}::uuid,${term}::uuid,${state}::text) AS state`;
       if (result.state === "denied") throw new NotFoundException();
       if (result.state !== state) throw new ConflictException();
+      return result;
+    });
+  }
+  dayPasses(actor: string, branch: string, query: Record<string, unknown>) {
+    const offset = query.offset ?? "0";
+    if (
+      typeof offset !== "string" ||
+      !/^\d{1,5}$/.test(offset) ||
+      Object.keys(query).some((k) => k !== "term" && k !== "offset")
+    )
+      throw new BadRequestException();
+    const term = planKey(query.term);
+    return this.run(actor, branch, async (tx) => {
+      const [{ items }] = await tx.$queryRaw<
+        { items: unknown[] | null }[]
+      >`SELECT day_passes(${branch}::uuid,${term}::uuid,${Number(offset)}::int) AS items`;
+      if (!items) throw new ForbiddenException();
+      return { items: items.slice(0, 25), more: items.length > 25 };
+    });
+  }
+  dayPassAction(actor: string, branch: string, key: string, body: unknown) {
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      throw new BadRequestException();
+    const exact = (names: string) =>
+      Object.keys(body).sort().join(",") === names.split(" ").sort().join(",");
+    const {
+      action,
+      id,
+      term,
+      day,
+      seat,
+      opens,
+      closes,
+      replacement,
+      consent,
+      student,
+      code,
+      plan,
+      price,
+      allowCredit,
+    } = body as Record<string, unknown>;
+    const clock = (v: unknown) =>
+      typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+    if (action === "list") {
+      if (
+        !exact("action term day seat opens closes replacement consent") ||
+        !planKey(term) ||
+        !validDay(day) ||
+        !validDay(replacement) ||
+        typeof seat !== "string" ||
+        !/^[A-Z0-9][A-Z0-9-]{0,15}$/.test(seat) ||
+        !clock(opens) ||
+        !clock(closes) ||
+        consent !== true
+      )
+        throw new BadRequestException();
+    } else if (action === "withdraw") {
+      if (!exact("action id") || !planKey(id)) throw new BadRequestException();
+    } else if (action === "sell") {
+      if (
+        !exact("action id student code plan price allowCredit") ||
+        !planKey(id) ||
+        !planKey(student) ||
+        !planKey(plan) ||
+        typeof code !== "string" ||
+        !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code) ||
+        typeof price !== "number" ||
+        !Number.isInteger(price) ||
+        price < 1 ||
+        price > 99999999 ||
+        allowCredit !== true
+      )
+        throw new BadRequestException();
+    } else throw new BadRequestException();
+    return this.run(actor, branch, async (tx) => {
+      const [{ result }] = await tx.$queryRaw<
+        { result: Record<string, unknown> }[]
+      >`SELECT day_pass_action(${branch}::uuid,${key}::uuid,${JSON.stringify(body)}::jsonb) AS result`;
+      if (result.error === "denied") throw new ForbiddenException();
+      if (result.error) throw new ConflictException();
       return result;
     });
   }

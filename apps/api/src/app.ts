@@ -457,6 +457,34 @@ class StudentController {
       expected,
     );
   }
+  @Get("day-passes")
+  async dayPasses(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.memberships.dayPasses(
+      await this.auth.verify(bearer(header)),
+      branch,
+      query,
+    );
+  }
+  @Post("day-passes")
+  async changeDayPass(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.memberships.dayPassAction(
+      await this.auth.verify(bearer(header)),
+      branch,
+      nonce,
+      body,
+    );
+  }
   @Get("changes")
   async pendingChanges(
     @Headers("authorization") header: string,

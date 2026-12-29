@@ -610,7 +610,36 @@ void main() {
       (await api.reminders(branch, enabled: inbox.enabled)).enabled,
       inbox.enabled,
     );
-    expect((await api.memberships(branch, own.id)).first.id, membership);
+    final mine = (await api.memberships(branch, own.id)).first;
+    expect(mine.id, membership);
+    final releases = await api.dayPasses(branch, term: mine.id);
+    final today = dateLabel(
+      DateTime.now().toUtc().add(const Duration(minutes: 330)),
+    );
+    if (history.isEmpty &&
+        (releases['items'] as List).isEmpty &&
+        mine.start.compareTo(today) > 0) {
+      final listing = await api.dayPassAction(branch, const Uuid().v4(), {
+        'action': 'list',
+        'term': mine.id,
+        'day': mine.start,
+        'seat': mine.seat,
+        'opens': mine.opens,
+        'closes': mine.closes,
+        'replacement': mine.endExclusive,
+        'consent': true,
+      });
+      final withdrawn = await api.dayPassAction(branch, const Uuid().v4(), {
+        'action': 'withdraw',
+        'id': listing['id'] as String,
+      });
+      expect(withdrawn['state'], 'withdrawn');
+      expect(
+        ((await api.dayPasses(branch, term: mine.id))['items'] as List)
+            .first['state'],
+        'withdrawn',
+      );
+    }
     expect((await api.attendance(branch, own.id)).eligibleSeat, isNull);
     await api.logout();
   }, skip: endpoint.isEmpty ? 'Requires the local demo API' : false);

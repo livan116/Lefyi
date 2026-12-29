@@ -2,6 +2,15 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Test a voluntary day pass
+
+1. Sign in as a linked student. In a fixed membership with at least two purchased sessions, open **Session releases** and choose a future date. Review the seat and replacement times in IST. Confirm **List session**. The original seat stays booked until sold.
+2. Try **Withdraw** and relist. The offer closes at midnight IST when the service date begins, even for overnight shifts. An unsold session stays with the student.
+3. As owner, open **Day passes** in the same branch. Choose a matching paid one-day plan or create one. Enter another active student's exact code. Check the name and amount before approving credit. The buyer gets an unpaid invoice. Record collection separately.
+4. Refresh both membership histories. The buyer has the original session. The seller gets the same seat and shift on the day following the original term, without cash compensation. The duration purchased at renewal stays unchanged. Only one sale per term is supported.
+
+Pending changes, active renewal requests, completed renewals, affected holidays or an unavailable replacement can block the sale. A failed sale leaves the original reservation intact.
+
 ## Test a freeze or transfer
 
 Use synthetic data. Choose a future fixed-seat term from **My profile → My membership** as the linked student, or **Students → Memberships** as owner. Open **Freeze or transfer** on that term.
@@ -28,7 +37,7 @@ The dashboard links to new enquiries, due follow-ups and waiting requests when e
 
 Sign in as owner and open **Students → Import students** using the upload icon. Choose [sample-students.csv](docs/sample-students.csv), preview both rows, check for conflicts and confirm. Search for `SAMPLE-001` after reopening the branch. Choose the same file again to check that the preview reports duplicate codes without changing the roster.
 
-Use UTF-8 CSV files of up to 48 KiB with one header and 1–100 students. Use one line per student. The columns are `code`, `name` and optional `phone` in any order. Quote names containing commas. Leave phone blank or use the +91 country code and ten mobile digits. This creates profiles only. It does not create memberships or send invitations. Use synthetic records for testing.
+Use UTF-8 CSV files of up to 48 KiB with one header row and 1–100 students. Use one line per student. In **Match CSV columns**, check the suggested matches for `code`, `name` and optional `phone` or choose custom columns such as Roll and Full Name. Use 2–100 distinct, non-empty headers. Only selected fields are sent to the API. Quote names containing commas. Leave phone blank or use the +91 country code and ten mobile digits. This creates profiles only. It does not create memberships or send invitations. Use synthetic records for testing.
 
 ## Test a locker allocation
 

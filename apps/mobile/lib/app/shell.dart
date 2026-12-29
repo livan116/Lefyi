@@ -17,6 +17,7 @@ import '../features/tickets.dart';
 import '../features/lockers.dart';
 import '../features/admissions.dart';
 import '../features/membership_changes.dart';
+import '../features/day_passes.dart';
 import '../features/first_hall.dart';
 
 ThemeData theme(bool dark) {
@@ -230,6 +231,12 @@ class Shell extends ConsumerWidget {
                 onPressed: () => openPage(ChangeInbox(branch)),
                 icon: const Icon(Icons.pending_actions),
                 label: const Text('Freeze & transfer requests'),
+              ),
+            if (branch.role == 'owner')
+              TextButton.icon(
+                onPressed: () => openPage(DayPassPage(branch)),
+                icon: const Icon(Icons.confirmation_number_outlined),
+                label: const Text('Day passes'),
               ),
             TextButton.icon(
               onPressed: () => openPage(LockersPage(branch)),

@@ -14,8 +14,9 @@ int? parseHallPrice(String input) {
 }
 
 class PlanDialog extends ConsumerStatefulWidget {
-  const PlanDialog(this.branch, {super.key});
+  const PlanDialog(this.branch, {super.key, this.dayShift});
   final Branch branch;
+  final ({String opens, String closes})? dayShift;
   @override
   ConsumerState<PlanDialog> createState() => _PlanState();
 }
@@ -24,9 +25,9 @@ class _PlanState extends ConsumerState<PlanDialog> {
   final form = GlobalKey<FormState>();
   late final values = {
     'name': '',
-    'days': '7',
-    'opens': widget.branch.opens!,
-    'closes': widget.branch.closes!,
+    'days': widget.dayShift == null ? '7' : '1',
+    'opens': widget.dayShift?.opens ?? widget.branch.opens!,
+    'closes': widget.dayShift?.closes ?? widget.branch.closes!,
     'price': '0',
   };
   String key = const Uuid().v4();
@@ -64,6 +65,8 @@ class _PlanState extends ConsumerState<PlanDialog> {
 
   Widget field(String id, String label) => TextFormField(
     enabled: !saving,
+    readOnly:
+        widget.dayShift != null && ['days', 'opens', 'closes'].contains(id),
     initialValue: values[id],
     decoration: InputDecoration(labelText: label, errorMaxLines: 3),
     keyboardType: switch (id) {
@@ -79,6 +82,9 @@ class _PlanState extends ConsumerState<PlanDialog> {
     validator: (v) {
       final text = v?.trim() ?? '';
       if (id == 'price') {
+        if (widget.dayShift != null && (parseHallPrice(text) ?? 0) < 1) {
+          return 'Enter a positive day-pass price.';
+        }
         return parseHallPrice(text) == null
             ? 'Enter ₹0 to ₹999999.99 with up to two decimal places.'
             : null;
@@ -106,7 +112,9 @@ class _PlanState extends ConsumerState<PlanDialog> {
     canPop: !saving,
     child: AlertDialog(
       scrollable: true,
-      title: const Text('New shift plan'),
+      title: Text(
+        widget.dayShift == null ? 'New shift plan' : 'Day-pass pricing',
+      ),
       content: Form(
         key: form,
         child: Column(

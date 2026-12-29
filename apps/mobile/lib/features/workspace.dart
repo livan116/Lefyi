@@ -648,6 +648,36 @@ class WorkspaceApi {
     return response.data!;
   }
 
+  Future<Map<String, dynamic>> dayPasses(
+    String branch, {
+    String? term,
+    int offset = 0,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/students/day-passes',
+      queryParameters: {'term': ?term, 'offset': offset},
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return response.data!;
+  }
+
+  Future<Map<String, dynamic>> dayPassAction(
+    String branch,
+    String key,
+    Map<String, Object> body,
+  ) async {
+    final options = _options;
+    options.headers!['Idempotency-Key'] = key;
+    final response = await _dio.post<Map<String, dynamic>>(
+      'me/branches/$branch/students/day-passes',
+      options: options,
+      data: body,
+      cancelToken: _cancel,
+    );
+    return response.data!;
+  }
+
   Future<Map<String, dynamic>> membershipChanges(
     String branch,
     String student,

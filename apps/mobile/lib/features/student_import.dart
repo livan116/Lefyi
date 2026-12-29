@@ -44,7 +44,7 @@ List<String> _fields(String line) {
   return [...values, field.toString().trim()];
 }
 
-List<Map<String, String>> parseRoster(String text) {
+List<String> _rosterLines(String text) {
   if (utf8.encode(text).length > 49152) {
     throw const FormatException('Choose a CSV up to 48 KiB.');
   }
@@ -54,11 +54,45 @@ List<Map<String, String>> parseRoster(String text) {
   if (lines.length < 2 || lines.length > 101) {
     throw const FormatException('Include a header and 1 to 100 students.');
   }
-  final columns = _fields(lines.first.toLowerCase());
-  if (columns.toSet().length != columns.length ||
-      !columns.contains('code') ||
-      !columns.contains('name') ||
-      columns.any((v) => !{'code', 'name', 'phone'}.contains(v))) {
+  return lines;
+}
+
+List<String> _headers(List<String> lines) {
+  final headers = _fields(lines.first);
+  if (headers.length < 2 ||
+      headers.length > 100 ||
+      headers.any((h) => h.isEmpty) ||
+      headers.map((h) => h.toLowerCase()).toSet().length != headers.length) {
+    throw const FormatException(
+      'Use 2–100 distinct, non-empty column headers.',
+    );
+  }
+  return headers;
+}
+
+const _targets = ['code', 'name', 'phone'];
+Map<String, int> _defaults(List<String> headers) => {
+  for (final entry in headers.asMap().entries)
+    if (_targets.contains(entry.value.toLowerCase()))
+      entry.value.toLowerCase(): entry.key,
+};
+
+bool _valid(Map<String, int> mapping, int length) =>
+    mapping.containsKey('code') &&
+    mapping.containsKey('name') &&
+    mapping.keys.every(_targets.contains) &&
+    mapping.values.toSet().length == mapping.length &&
+    mapping.values.every((i) => i >= 0 && i < length);
+
+List<Map<String, String>> parseRoster(
+  String text, {
+  Map<String, int>? mapping,
+}) {
+  final lines = _rosterLines(text);
+  final columns = _headers(lines);
+  final fields = mapping ?? _defaults(columns);
+  if (!_valid(fields, columns.length) ||
+      (mapping == null && fields.length != columns.length)) {
     throw const FormatException(
       'Use code, name and optional phone headers in any order.',
     );
@@ -69,7 +103,9 @@ List<Map<String, String>> parseRoster(String text) {
     if (values.length != columns.length) {
       throw FormatException('Row ${i + 1} has the wrong number of columns.');
     }
-    final row = Map<String, String>.fromIterables(columns, values);
+    final row = {
+      for (final entry in fields.entries) entry.key: values[entry.value],
+    };
     row['code'] = row['code']!.toUpperCase();
     if (row['phone'] == '') row.remove('phone');
     rows.add(row);
@@ -78,6 +114,79 @@ List<Map<String, String>> parseRoster(String text) {
     throw const FormatException('Split the file into smaller batches.');
   }
   return rows;
+}
+
+class RosterMappingDialog extends StatefulWidget {
+  const RosterMappingDialog(this.headers, {super.key});
+  final List<String> headers;
+  @override
+  State<RosterMappingDialog> createState() => _RosterMappingState();
+}
+
+class _RosterMappingState extends State<RosterMappingDialog> {
+  late final fields = _defaults(widget.headers);
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Match CSV columns'),
+    content: SizedBox(
+      width: 360,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Select a different column for each field. Only the selected values will be sent for validation.',
+          ),
+          for (final field in _targets)
+            DropdownButtonFormField<int>(
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: switch (field) {
+                  'code' => 'Student code',
+                  'name' => 'Full name',
+                  _ => 'Phone (optional)',
+                },
+              ),
+              initialValue: fields[field] ?? -1,
+              items: [
+                DropdownMenuItem(
+                  value: -1,
+                  child: Text(
+                    field == 'phone' ? 'Skip phone' : 'Select column',
+                  ),
+                ),
+                for (final entry in widget.headers.asMap().entries)
+                  DropdownMenuItem(
+                    value: entry.key,
+                    child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (i) => setState(() {
+                if (i == null || i < 0) {
+                  fields.remove(field);
+                } else {
+                  fields[field] = i;
+                }
+              }),
+            ),
+          if (fields.values.toSet().length != fields.length)
+            const Text('A column can only be used once.'),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _valid(fields, widget.headers.length)
+            ? () => Navigator.pop(context, fields)
+            : null,
+        child: const Text('Preview'),
+      ),
+    ],
+  );
 }
 
 class StudentImportPage extends ConsumerStatefulWidget {
@@ -112,7 +221,19 @@ class _ImportState extends ConsumerState<StudentImportPage> {
         throw const FormatException('Choose a CSV up to 48 KiB.');
       }
       final bytes = await file.readAsBytes();
-      rows = parseRoster(utf8.decode(bytes));
+      final text = utf8.decode(bytes);
+      final headers = _headers(_rosterLines(text));
+      if (!mounted) {
+        return;
+      }
+      final mapping = await showDialog<Map<String, int>>(
+        context: context,
+        builder: (_) => RosterMappingDialog(headers),
+      );
+      if (!mounted || mapping == null) {
+        return;
+      }
+      rows = parseRoster(text, mapping: mapping);
       key = const Uuid().v4();
     } on FormatException catch (e) {
       error = e.message.contains('byte') ? 'Save the CSV in UTF-8.' : e.message;

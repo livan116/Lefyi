@@ -10,6 +10,7 @@ import 'plan_dialog.dart';
 import 'floating.dart';
 import 'invoice.dart';
 import 'membership_changes.dart';
+import 'day_passes.dart';
 
 class MembershipsPage extends ConsumerStatefulWidget {
   const MembershipsPage(this.branch, this.student, {super.key});
@@ -497,6 +498,30 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                             ),
                             Text('${m.planName} · ${hallPrice(m.pricePaise)}'),
                             if (m.renews != null) const Text('Renewed term'),
+                            if (m.replacementDay != null)
+                              Text('Replacement session · ${m.replacementDay}'),
+                            if (branch.role == 'student' &&
+                                !m.floating &&
+                                !student.archived &&
+                                m.renewalDays > 1)
+                              TextButton.icon(
+                                icon: const Icon(Icons.event_available),
+                                label: const Text('Session releases'),
+                                onPressed: busy || stale
+                                    ? null
+                                    : () async {
+                                        await Navigator.push(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                DayPassPage(branch, member: m),
+                                          ),
+                                        );
+                                        if (mounted) {
+                                          await refresh();
+                                        }
+                                      },
+                              ),
                             if (m.frozenFrom != null)
                               Text(
                                 'Freeze starts ${m.frozenFrom} · Resumes ${m.frozenUntil}\nSeat retained · ${m.renewalDays} paid or included sessions',

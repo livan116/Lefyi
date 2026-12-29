@@ -530,4 +530,12 @@ export async function applySchema(admin: Client) {
     await admin.query(
       readFileSync("migrations/043_member_changes.sql", "utf8"),
     );
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.seat_release') AS installed",
+      )
+    ).rows[0].installed
+  )
+    await admin.query(readFileSync("migrations/044_day_passes.sql", "utf8"));
 }

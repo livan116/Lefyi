@@ -3,6 +3,93 @@ info: {title: Lefyi local workspace, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{bearer: []}]
 paths:
+  /me/branches/{branch}/students/day-passes:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: listDayPasses
+      description: Owners see future listings. Linked students supply their own fixed membership ID to see release history.
+      parameters:
+        - {in: query, name: term, schema: {type: string, format: uuid}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 99999}}
+      responses:
+        '200':
+          description: Up to 25 sessions with local start and finish times in IST
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  more: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, seat, start, finish, replacement, state]
+                      properties:
+                        id: {type: string, format: uuid}
+                        seat: {type: string}
+                        start: {type: string}
+                        finish: {type: string}
+                        replacement: {type: string, format: date}
+                        state: {enum: [listed, withdrawn, expired, cancelled, sold]}
+        '403': {description: Access denied}
+    post:
+      operationId: changeDayPass
+      parameters:
+        - {$ref: '#/components/parameters/RequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, term, day, seat, opens, closes, replacement, consent]
+                  properties:
+                    action: {const: list}
+                    term: {type: string, format: uuid}
+                    day: {type: string, format: date}
+                    seat: {type: string}
+                    opens: {type: string}
+                    closes: {type: string}
+                    replacement: {type: string, format: date}
+                    consent: {const: true}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id]
+                  properties:
+                    action: {const: withdraw}
+                    id: {type: string, format: uuid}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id, student, code, plan, price, allowCredit]
+                  properties:
+                    action: {const: sell}
+                    id: {type: string, format: uuid}
+                    student: {type: string, format: uuid}
+                    code: {type: string}
+                    plan: {type: string, format: uuid}
+                    price: {type: integer, minimum: 1, maximum: 99999999, description: Expected price in paise}
+                    allowCredit: {const: true}
+      responses:
+        '201':
+          description: Confirmed change. Sales include the new membership and unpaid invoice reference.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, state]
+                properties:
+                  id: {type: string, format: uuid}
+                  state: {enum: [listed, withdrawn, sold]}
+                  membership: {type: string, format: uuid}
+                  invoice: {type: string}
+        '400': {description: Invalid request}
+        '403': {description: Access denied}
+        '409': {description: Booking or price conflict}
   /me/branches/{branch}/enquiries:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -1761,6 +1848,7 @@ components:
         discountPaise: {type: integer, const: 0}
         start: {type: string, format: date}
         endExclusive: {type: string, format: date, description: First date with no new session}
+        replacementDay: {type: [string, 'null'], format: date}
         opens: {type: string}
         closes: {type: string}
         zone: {type: string, const: Asia/Kolkata}
