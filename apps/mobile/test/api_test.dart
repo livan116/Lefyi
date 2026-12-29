@@ -284,6 +284,69 @@ void main() {
     );
     final labels = (await api.seats(id, window)).map((s) => s.label);
     expect(labels, containsAll(['A-001', 'A-002', 'A-003', 'A-004']));
+    final changeProfile =
+        (await api.students(
+          id,
+          query: 'TEST-CHANGE',
+          archived: false,
+        )).items.firstOrNull ??
+        await api.createStudent(
+          id,
+          'TEST-CHANGE',
+          'Demo changes',
+          null,
+          const Uuid().v4(),
+        );
+    final changeDay = dateLabel(today.add(const Duration(days: 207)));
+    final term =
+        (await api.memberships(id, changeProfile.id)).firstOrNull ??
+        await api.admit(
+          branch,
+          changeProfile.id,
+          (await api.weeklySeats(
+            id,
+            changeDay,
+            planId: plan.id,
+          )).items.firstWhere((s) => s.label == 'A-001').id,
+          changeDay,
+          const Uuid().v4(),
+          planId: plan.id,
+        );
+    Future<Map<String, dynamic>> change([Map<String, Object>? body]) =>
+        api.membershipChanges(
+          id,
+          changeProfile.id,
+          term.id,
+          key: const Uuid().v4(),
+          body: body,
+        );
+    for (final action in ['freeze', 'transfer']) {
+      final current = await change();
+      if ((current['items'] as List).any(
+        (r) => r['kind'] == action && r['state'] == 'approved',
+      )) {
+        continue;
+      }
+      final pending = await change({
+        'action': action,
+        'version': current['policy']['version'] as int,
+        'seat': current['seat'] as String,
+        'endExclusive': current['endExclusive'] as String,
+        'reason': 'Demo change',
+        if (action == 'freeze') ...{
+          'start': term.start,
+          'finish': term.start,
+        } else
+          'target': 'A-002',
+      });
+      expect((await api.pendingChanges(id))['items'], isNotEmpty);
+      await change({'action': 'approve', 'id': pending['id'] as String});
+    }
+    final moved = (await api.memberships(id, changeProfile.id)).first;
+    expect(moved.seat, 'A-002');
+    expect(moved.frozenFrom, term.start);
+    expect(moved.days, 4);
+    expect(moved.renewalDays, 3);
     final maintenance = serviceWindow(
       DateTime.now().toUtc().add(const Duration(days: 44)),
       '22:30',

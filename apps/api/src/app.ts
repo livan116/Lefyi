@@ -457,6 +457,18 @@ class StudentController {
       expected,
     );
   }
+  @Get("changes")
+  async pendingChanges(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.memberships.pendingChanges(
+      await this.auth.verify(bearer(header)),
+      branch,
+      query,
+    );
+  }
   @Get("expiring")
   async expiring(
     @Headers("authorization") header: string,
@@ -786,6 +798,39 @@ class StudentController {
       await this.auth.verify(bearer(header)),
       branch,
       student,
+    );
+  }
+  @Get(":student/memberships/:membership/changes")
+  async termChanges(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) term: string,
+  ) {
+    return this.memberships.changes(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      term,
+    );
+  }
+  @Post(":student/memberships/:membership/changes")
+  async termChange(
+    @Headers("authorization") header: string,
+    @Param("branch", uuid) branch: string,
+    @Param("student", uuid) student: string,
+    @Param("membership", uuid) term: string,
+    @Headers("idempotency-key") key: string,
+    @Body() body: unknown,
+  ) {
+    const nonce = await uuid.transform(key, { type: "custom" });
+    if (!nonce) throw new BadRequestException();
+    return this.memberships.changes(
+      await this.auth.verify(bearer(header)),
+      branch,
+      student,
+      term,
+      { key: nonce, body },
     );
   }
   @Put(":student/memberships/:membership/renewal-request")

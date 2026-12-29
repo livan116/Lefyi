@@ -16,6 +16,7 @@ import '../features/closures.dart';
 import '../features/tickets.dart';
 import '../features/lockers.dart';
 import '../features/admissions.dart';
+import '../features/membership_changes.dart';
 import '../features/first_hall.dart';
 
 ThemeData theme(bool dark) {
@@ -223,6 +224,12 @@ class Shell extends ConsumerWidget {
                 onPressed: () => openPage(AdmissionsPage(branch)),
                 icon: const Icon(Icons.person_add_alt),
                 label: const Text('Admissions & waitlist'),
+              ),
+            if (branch.role == 'owner')
+              TextButton.icon(
+                onPressed: () => openPage(ChangeInbox(branch)),
+                icon: const Icon(Icons.pending_actions),
+                label: const Text('Freeze & transfer requests'),
               ),
             TextButton.icon(
               onPressed: () => openPage(LockersPage(branch)),

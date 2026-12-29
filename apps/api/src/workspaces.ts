@@ -141,6 +141,8 @@ export class Workspaces {
           SELECT coalesce(sum(price_paise),0) AS billed,
             (count(DISTINCT student_id) FILTER (WHERE
               (first_day+opens) AT TIME ZONE zone<=statement_timestamp()
+              AND (frozen_from IS NULL OR statement_timestamp()<((frozen_from+opens) AT TIME ZONE zone)
+                OR statement_timestamp()>=((frozen_until+opens) AT TIME ZONE zone))
               AND (end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone>statement_timestamp()))::int AS active
           FROM fixed_membership WHERE organization_id=b.organization_id AND branch_id=b.id
         ) totals

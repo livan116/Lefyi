@@ -213,6 +213,9 @@ class Membership {
       renews = data['renews'] as String?,
       renewalRequest = data['renewalRequest'] as String?,
       renewalCheckout = data['renewalCheckout'] as String?,
+      purchasedDays = data['purchasedDays'] as int?,
+      frozenFrom = data['frozenFrom'] as String?,
+      frozenUntil = data['frozenUntil'] as String?,
       seat = data['seat'] as String,
       start = data['start'] as String,
       endExclusive = data['endExclusive'] as String,
@@ -228,6 +231,9 @@ class Membership {
   final String? renews;
   final String? renewalRequest;
   final String? renewalCheckout;
+  final String? frozenFrom, frozenUntil;
+  final int? purchasedDays;
+  int get renewalDays => purchasedDays ?? days;
   final String planName;
   final String? invoiceNumber;
   int get days =>

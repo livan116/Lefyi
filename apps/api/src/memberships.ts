@@ -65,7 +65,9 @@ const columns = Prisma.sql`id,student_id AS "studentId",seat_id AS "seatId",seat
  to_char(first_day,'YYYY-MM-DD') AS start,to_char(end_exclusive,'YYYY-MM-DD') AS "endExclusive",
  to_char(opens,'HH24:MI') AS opens,to_char(closes,'HH24:MI') AS closes,zone,
  renews,invoice_number AS "invoiceNumber",currency,discount_paise AS "discountPaise",tax_paise AS "taxPaise",
+ purchased_days AS "purchasedDays",to_char(frozen_from,'YYYY-MM-DD') AS "frozenFrom",to_char(frozen_until,'YYYY-MM-DD') AS "frozenUntil",
  CASE WHEN now() < ((first_day+opens) AT TIME ZONE zone) THEN 'scheduled'
+ WHEN now()>=((frozen_from+opens) AT TIME ZONE zone) AND now()<((frozen_until+opens) AT TIME ZONE zone) THEN 'frozen'
  WHEN now() >= ((end_exclusive-1+(closes<opens)::int+closes) AT TIME ZONE zone) THEN 'expired'
  ELSE 'active' END AS status`;
 
@@ -364,6 +366,31 @@ export class Memberships {
       return result;
     });
   }
+  pendingChanges(
+    actor: string,
+    branch: string,
+    query: Record<string, unknown>,
+  ) {
+    if (Object.keys(query).some((k) => k !== "after"))
+      throw new BadRequestException();
+    const after = planKey(query.after);
+    return this.run(actor, branch, async (tx, s) => {
+      if (s.role !== "owner") throw new ForbiddenException();
+      const rows = await tx.$queryRaw<
+        { id: string; kind: string; student: object; membership: Membership }[]
+      >`
+      SELECT c.id,c.kind,jsonb_build_object('id',p.id,'name',p.name,'code',p.code,'version',p.version,'archived',p.archived) AS student,to_jsonb(m) AS membership
+      FROM member_change c JOIN student_profile p ON p.id=c.student_id
+      JOIN LATERAL(SELECT ${columns} FROM fixed_membership WHERE id=c.membership_id AND branch_id=c.branch_id) m ON true
+      WHERE c.branch_id=${branch}::uuid AND c.state='pending' AND NOT p.archived
+      AND (${after}::uuid IS NULL OR (c.requested_at,c.id)>(SELECT requested_at,id FROM member_change WHERE branch_id=${branch}::uuid AND id=${after}::uuid))
+      ORDER BY c.requested_at,c.id LIMIT 26`;
+      return {
+        items: rows.slice(0, 25),
+        next: rows.length > 25 ? rows[24].id : null,
+      };
+    });
+  }
   expiring(actor: string, branch: string, query: Record<string, unknown>) {
     const days = query.days ?? "7";
     if (
@@ -472,6 +499,90 @@ export class Memberships {
       >`SELECT ${columns}, (SELECT state FROM renewal_request WHERE membership_id=fixed_membership.id) AS "renewalRequest",
         (SELECT state FROM sandbox_order WHERE renewal_source=fixed_membership.id AND state IN ('pending','review')) AS "renewalCheckout"
         FROM fixed_membership WHERE organization_id=${org}::uuid AND branch_id=${branch}::uuid AND student_id=${student}::uuid ORDER BY first_day DESC LIMIT 25`;
+    });
+  }
+
+  changes(
+    actor: string,
+    branch: string,
+    student: string,
+    term: string,
+    edit?: { key: string; body: unknown },
+  ) {
+    if (edit) {
+      const { body } = edit;
+      if (!body || typeof body !== "object" || Array.isArray(body))
+        throw new BadRequestException();
+      const {
+        action,
+        version,
+        seat,
+        endExclusive,
+        reason,
+        target,
+        start,
+        finish,
+        maxDays,
+        notice,
+        minTerm,
+        id,
+      } = body as Record<string, unknown>;
+      const exact = (keys: string) =>
+        Object.keys(body).sort().join(",") === keys.split(" ").sort().join(",");
+      const integer = (v: unknown, min: number, max: number) =>
+        typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+      const label = (v: unknown) =>
+        typeof v === "string" && /^[A-Z0-9][A-Z0-9-]{0,15}$/.test(v);
+      if (action === "policy") {
+        if (
+          !exact("action version maxDays notice minTerm") ||
+          !integer(version, 0, 2147483646) ||
+          !integer(maxDays, 0, 31) ||
+          !integer(notice, 1, 90) ||
+          !integer(minTerm, 1, 365)
+        )
+          throw new BadRequestException();
+      } else if (action === "freeze" || action === "transfer") {
+        if (
+          !label(seat) ||
+          !validDay(endExclusive) ||
+          !integer(version, 0, 2147483646) ||
+          typeof reason !== "string" ||
+          !reason.trim() ||
+          reason.length > 120 ||
+          /[\p{Cc}\p{Cs}]/u.test(reason)
+        )
+          throw new BadRequestException();
+        if (action === "freeze") {
+          if (
+            !exact("action version seat endExclusive reason start finish") ||
+            !validDay(start) ||
+            !validDay(finish) ||
+            finish < start
+          )
+            throw new BadRequestException();
+        } else if (
+          !exact("action version seat endExclusive reason target") ||
+          !label(target) ||
+          target === seat
+        )
+          throw new BadRequestException();
+      } else if (
+        !exact("action id") ||
+        typeof action !== "string" ||
+        !["approve", "decline", "withdraw"].includes(action) ||
+        !planKey(id)
+      )
+        throw new BadRequestException();
+    }
+    return this.run(actor, branch, async (tx) => {
+      const [{ result }] = await tx.$queryRaw<
+        { result: Record<string, unknown> }[]
+      >`SELECT membership_changes(${branch}::uuid,${student}::uuid,${term}::uuid,${edit?.key ?? null}::uuid,${edit ? JSON.stringify(edit.body) : null}::jsonb) AS result`;
+      if (result.error === "denied") throw new ForbiddenException();
+      if (result.error === "missing") throw new NotFoundException();
+      if (result.error) throw new ConflictException();
+      return result;
     });
   }
 

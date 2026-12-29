@@ -635,6 +635,42 @@ class WorkspaceApi {
     );
   }
 
+  Future<Map<String, dynamic>> pendingChanges(
+    String branch, {
+    String? after,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      'me/branches/$branch/students/changes',
+      queryParameters: {'after': ?after},
+      options: _options,
+      cancelToken: _cancel,
+    );
+    return response.data!;
+  }
+
+  Future<Map<String, dynamic>> membershipChanges(
+    String branch,
+    String student,
+    String term, {
+    String? key,
+    Map<String, Object>? body,
+  }) async {
+    final url =
+        'me/branches/$branch/students/$student/memberships/$term/changes';
+    final options = _options;
+    if (body != null) {
+      options.method = 'POST';
+      options.headers!['Idempotency-Key'] = key!;
+    }
+    final response = await _dio.request<Map<String, dynamic>>(
+      url,
+      data: body,
+      options: options,
+      cancelToken: _cancel,
+    );
+    return response.data!;
+  }
+
   Future<void> requestRenewal(
     String branch,
     String student,

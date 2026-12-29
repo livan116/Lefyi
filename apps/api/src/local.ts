@@ -520,4 +520,14 @@ export async function applySchema(admin: Client) {
       .rows[0].installed
   )
     await admin.query(readFileSync("migrations/042_queue_rules.sql", "utf8"));
+  if (
+    !(
+      await admin.query(
+        "SELECT to_regclass('public.member_change') AS installed",
+      )
+    ).rows[0].installed
+  )
+    await admin.query(
+      readFileSync("migrations/043_member_changes.sql", "utf8"),
+    );
 }

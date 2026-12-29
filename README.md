@@ -2,6 +2,17 @@
 
 Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief.md). See the [milestone gates](IMPLEMENTATION_STATUS.md), [identity boundary](docs/0001-foundation.md) and [OpenAPI contract](packages/contracts/openapi.yaml).
 
+## Test a freeze or transfer
+
+Use synthetic data. Choose a future fixed-seat term from **My profile → My membership** as the linked student, or **Students → Memberships** as owner. Open **Freeze or transfer** on that term.
+
+1. Request a freeze using the first and last service dates. Review the new last session date before sending. The default is one freeze per term, at most seven days, with at least one day's notice on plans of three days or longer. Owners can change the branch policy here. Setting the maximum to zero disables new freezes.
+2. Sign in as owner and open **Freeze & transfer requests**. Review the reason and dates. Approval keeps the seat blocked during the freeze, prevents check-in for those sessions and appends the same number of sessions at the end. The fee and the duration purchased at renewal stay the same. An overnight session belongs to its start date.
+3. Request a different seat label in the same branch. Approve between sessions. An open visit, an active session or a conflicting future reservation prevents the transfer. A failed approval keeps the previous allocation intact. Resolve the conflict and retry, or decline the request.
+4. Return to membership history to check the seat, dates and request decisions. A requester can withdraw a pending request. Resolve outstanding renewal requests before changing the term. Holidays cannot overlap a freeze or its replacement sessions.
+
+This workflow covers fixed seats. Floating bookings remain per session. A freeze does not authorize day-pass resale or move money.
+
 ## Test admissions and waitlist matching
 
 1. Sign in as owner and open a branch with hours, seats and a shift plan. Open **Admissions & waitlist** and choose **New enquiry**. Use synthetic details. Contact permission is optional for walk-ins.

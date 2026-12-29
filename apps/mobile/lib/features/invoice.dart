@@ -496,7 +496,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
           children: [
             Text(widget.branch.name, style: theme.textTheme.titleLarge),
             Text('${widget.student.name} · ${widget.student.code}'),
-            Text('${m.planName} · ${m.start} · ${m.days} days'),
+            Text('${m.planName} · ${m.start} · ${m.renewalDays} days'),
             const SizedBox(height: 16),
             if (busy)
               const LinearProgressIndicator(semanticsLabel: 'Loading invoice'),

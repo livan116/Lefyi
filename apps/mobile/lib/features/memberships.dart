@@ -9,6 +9,7 @@ import 'workspace.dart';
 import 'plan_dialog.dart';
 import 'floating.dart';
 import 'invoice.dart';
+import 'membership_changes.dart';
 
 class MembershipsPage extends ConsumerStatefulWidget {
   const MembershipsPage(this.branch, this.student, {super.key});
@@ -74,7 +75,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
       DateTime.parse(m.endExclusive),
       m.opens,
       m.closes,
-      m.days,
+      m.renewalDays,
     );
     final ok = await showDialog<bool>(
       context: context,
@@ -107,7 +108,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
         m.pricePaise > 0 &&
         ref.read(apiProvider).sandboxEnabled;
     final first = DateTime.parse(m.endExclusive);
-    final dates = period(first, m.opens, m.closes, m.days);
+    final dates = period(first, m.opens, m.closes, m.renewalDays);
     final access = m.floating
         ? 'Floating access. Book each session separately.'
         : 'Seat ${m.seat} for every session.';
@@ -124,7 +125,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
               : 'Review renewal',
         ),
         content: Text(
-          '${student.name} · ${student.code}\n${m.planName} · ${m.days} sessions\n$dates\n$access\n\n$terms${canOffer ? "\n\nOffering test checkout lets the student pay first. No seat is held. The renewal requires verified payment and available sessions. No real money moves." : ""}',
+          '${student.name} · ${student.code}\n${m.planName} · ${m.renewalDays} sessions\n$dates\n$access\n\n$terms${canOffer ? "\n\nOffering test checkout lets the student pay first. No seat is held. The renewal requires verified payment and available sessions. No real money moves." : ""}',
         ),
         actions: [
           TextButton(
@@ -496,6 +497,35 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                             ),
                             Text('${m.planName} · ${hallPrice(m.pricePaise)}'),
                             if (m.renews != null) const Text('Renewed term'),
+                            if (m.frozenFrom != null)
+                              Text(
+                                'Freeze starts ${m.frozenFrom} · Resumes ${m.frozenUntil}\nSeat retained · ${m.renewalDays} paid or included sessions',
+                              ),
+                            if (!m.floating &&
+                                !student.archived &&
+                                (owner || branch.role == 'student'))
+                              TextButton.icon(
+                                icon: const Icon(Icons.swap_horiz),
+                                label: const Text('Freeze or transfer'),
+                                onPressed: busy || stale
+                                    ? null
+                                    : () async {
+                                        await Navigator.push(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                MembershipChangesPage(
+                                                  branch,
+                                                  student,
+                                                  m,
+                                                ),
+                                          ),
+                                        );
+                                        if (mounted) {
+                                          await refresh();
+                                        }
+                                      },
+                              ),
                             if (m.renewalRequest != null)
                               Text(
                                 'Renewal request · ${m.renewalRequest == "pending" && !available(m) ? "closed" : m.renewalRequest}',

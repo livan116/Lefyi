@@ -43,6 +43,19 @@ void main() {
     }
 
     Future<void> tap(String label) async {
+      if (label == 'Sign out' || label == 'Switch branch') {
+        // Finish the route pop before addressing the lazy home list.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        final home = find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        );
+        if (home.evaluate().isNotEmpty) {
+          tester.state<ScrollableState>(home.first).position.jumpTo(0);
+          await tester.pump();
+        }
+      }
       if (label == 'Staff invitations' || label == 'Daily cash close') {
         await visible('Reserved now');
         await tester.scrollUntilVisible(find.text(label), 150);
@@ -112,6 +125,22 @@ void main() {
     await visible('Hall collections');
     await visible('Outstanding ·');
     await tap('Staff invitations');
+    // A previous interrupted loopback run may have left an invitation.
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      if (find.text('Invite new hire').evaluate().isNotEmpty) break;
+      if (find.text('Cancel invitation').evaluate().isNotEmpty) {
+        await tap('Cancel invitation');
+        await visible('Cancel invitation?');
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Cancel invitation'),
+        );
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+    }
     await tap('Invite new hire');
     await visible('Pending');
     await tester.pageBack();

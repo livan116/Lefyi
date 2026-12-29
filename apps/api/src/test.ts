@@ -3234,6 +3234,159 @@ test("isolated directory and persistent preference", async (t) => {
       );
     },
   );
+  await t.test(
+    "fixed transfers and freezes preserve allocation, attendance gates and renewal length",
+    async () => {
+      const branch = branches[0].id;
+      const date = (n: number) =>
+        new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const {
+        rows: [{ id: profile, version }],
+      } = await admin.query(
+        "SELECT p.id,b.version FROM student_profile p JOIN branch b ON b.id=p.branch_id WHERE p.branch_id=$1 AND p.linked_principal='demo:student'",
+        [branch],
+      );
+      const { rows: seats } = await admin.query(
+        "INSERT INTO seat(organization_id,branch_id,label,created_by) SELECT organization_id,id,'MOVE-'||n,'demo:owner' FROM branch CROSS JOIN generate_series(1,2) n WHERE id=$1 RETURNING id,label",
+        [branch],
+      );
+      const base =
+        path + "/" + branch + "/students/" + profile + "/memberships";
+      const post = (
+        url: string,
+        token: string,
+        body: object,
+        key = randomUUID(),
+      ) =>
+        http
+          .post(url)
+          .set("Authorization", token)
+          .set("Idempotency-Key", key)
+          .send(body);
+      const term = (
+        await post(base, owner, {
+          branchVersion: version,
+          start: date(316),
+          seatId: seats[0].id,
+        }).expect(201)
+      ).body;
+      const url = base + "/" + term.id + "/changes";
+      const send = (token: string, body: object, key = randomUUID()) =>
+        post(url, token, body, key);
+      const get = () => http.get(url).set("Authorization", student).expect(200);
+      const check = async () =>
+        (
+          await admin.query(
+            "SELECT seat_id,status,starts,ends FROM reservation WHERE membership_id=$1 ORDER BY starts",
+            [term.id],
+          )
+        ).rows;
+      await http.get(url).set("Authorization", staff).expect(403);
+      const policy = {
+        action: "policy",
+        version: 0,
+        maxDays: 2,
+        minTerm: 7,
+        notice: 2,
+      };
+      await send(student, policy).expect(403);
+      await send(owner, policy).expect(201);
+      await send(owner, policy).expect(409);
+      assert.equal((await get()).body.policy.maxDays, 2);
+      const request = {
+        version: 1,
+        seat: "MOVE-1",
+        reason: "Demo request",
+        endExclusive: date(323),
+      };
+      const transfer = { ...request, action: "transfer", target: "MOVE-2" };
+      await send(student, { ...transfer, target: "UNKNOWN" }).expect(409);
+      const move = (await send(student, transfer).expect(201)).body;
+      const inbox = (token: string) =>
+        http
+          .get(path + "/" + branch + "/students/changes")
+          .set("Authorization", token);
+      await inbox(student).expect(403);
+      await inbox(staff).expect(403);
+      const queue = (await inbox(owner).expect(200)).body;
+      assert.equal(queue.items[0].id, move.id);
+      assert.equal(queue.items[0].membership.id, term.id);
+      assert.equal(queue.items[0].student.phone, undefined);
+      const approve = { action: "approve", id: move.id };
+      await send(student, approve).expect(403);
+      const original = await check();
+      const block = async (days: number) => {
+        const {
+          rows: [{ id }],
+        } = await admin.query(
+          `INSERT INTO reservation(organization_id,branch_id,seat_id,actor,request_key,starts,ends)
+       SELECT organization_id,branch_id,$2,'demo:owner',gen_random_uuid(),starts+$3::int*interval '1 day',ends+$3::int*interval '1 day' FROM reservation WHERE membership_id=$1 ORDER BY starts DESC LIMIT 1 RETURNING id`,
+          [term.id, seats[1].id, days],
+        );
+        return id;
+      };
+      const clear = (id: string) =>
+        admin.query("UPDATE reservation SET status='released' WHERE id=$1", [
+          id,
+        ]);
+      const collision = await block(0);
+      await send(owner, approve).expect(409);
+      assert.deepEqual(await check(), original);
+      await clear(collision);
+      const race = await Promise.all([
+        send(owner, approve),
+        send(owner, approve),
+      ]);
+      assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+      assert.ok((await check()).every((r) => r.seat_id === seats[1].id));
+      const freeze = {
+        ...request,
+        seat: "MOVE-2",
+        action: "freeze",
+        start: date(317),
+        finish: date(318),
+      };
+      await send(student, { ...freeze, finish: date(319) }).expect(409);
+      const withdrawn = (await send(student, freeze).expect(201)).body;
+      await send(student, { action: "withdraw", id: withdrawn.id }).expect(201);
+      const pending = (await send(student, freeze).expect(201)).body;
+      const grant = { action: "approve", id: pending.id };
+      const occupied = await block(2);
+      await send(owner, grant).expect(409);
+      assert.equal((await check()).length, 7);
+      assert.equal((await get()).body.endExclusive, date(323));
+      await clear(occupied);
+      const key = randomUUID();
+      await send(owner, grant, key).expect(201);
+      await send(owner, grant, key).expect(201);
+      const after = await check();
+      assert.equal(after.length, 9);
+      assert.deepEqual(
+        after.map((r) => r.status),
+        ["reserved", "blocked", "blocked", ...Array(6).fill("reserved")],
+      );
+      assert.equal((await get()).body.endExclusive, date(325));
+      const next = (
+        await post(base + "/" + term.id + "/renewals", owner, {
+          allowCredit: false,
+          branchVersion: version,
+        }).expect(201)
+      ).body;
+      assert.equal(next.start, date(325));
+      assert.equal(next.endExclusive, date(332));
+      assert.equal(next.seatId, seats[1].id);
+      await send(student, {
+        ...request,
+        seat: "MOVE-2",
+        action: "transfer",
+        target: "MOVE-1",
+        endExclusive: date(325),
+      }).expect(409);
+      assert.equal((await get()).body.items.length, 3);
+      assert.deepEqual((await inbox(owner).expect(200)).body.items, []);
+      await assert.rejects(store.db.$queryRaw`SELECT * FROM member_change`);
+    },
+  );
   await http.delete("/api/v1/demo").set("Authorization", staff).expect(200);
   await get(staff).expect(401);
   await t.test(
@@ -3326,6 +3479,9 @@ test("isolated directory and persistent preference", async (t) => {
           "enquiry",
           "enquiry_activity",
           "queue_rule",
+          "member_change",
+          "freeze_rule",
+          "change_event",
         ]) {
           const sql = `SELECT to_jsonb(t) AS item FROM ${table} t ORDER BY to_jsonb(t)`;
           const source = (await admin.query(sql)).rows;

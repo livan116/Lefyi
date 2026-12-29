@@ -1369,6 +1369,125 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/HallInvoice'}
         default: {$ref: '#/components/responses/Error'}
+  /me/branches/{branch}/students/changes:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    get:
+      operationId: pendingMembershipChanges
+      description: Owner inbox for the branch. Pending requests are ordered by submission time.
+      parameters:
+        - {name: after, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Up to 25 pending requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  next: {type: [string, 'null'], format: uuid}
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, kind, student, membership]
+                      properties:
+                        id: {type: string, format: uuid}
+                        kind: {enum: [transfer, freeze]}
+                        student: {type: object, required: [id, name, code, version, archived]}
+                        membership: {$ref: '#/components/schemas/FixedWeek'}
+        '403': {description: Owner access required}
+  /me/branches/{branch}/students/{student}/memberships/{membership}/changes:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {name: student, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: membership, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: membershipChanges
+      description: Owner or linked student. Dates refer to local session start dates.
+      responses:
+        '200':
+          description: Current fixed seat, freeze policy and latest 25 requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy, seat, endExclusive, items]
+                properties:
+                  policy: {type: object, required: [version, maxDays, notice, minTerm]}
+                  seat: {type: string}
+                  endExclusive: {type: string, format: date}
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: {type: object, required: [id, kind, state, reason, fromSeat, oldEnd, requested, mine]}
+        '403': {description: No access to this profile}
+        '404': {description: Fixed membership unavailable}
+    post:
+      operationId: changeMembership
+      description: Changes use the current seat, exclusive end and branch policy version. Owners decide and configure policy. Only the requester can withdraw a pending change. Freezes retain the seat and add equal sessions at no extra cost.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, version, maxDays, notice, minTerm]
+                  properties:
+                    action: {const: policy}
+                    version: {type: integer, minimum: 0}
+                    maxDays: {type: integer, minimum: 0, maximum: 31}
+                    notice: {type: integer, minimum: 1, maximum: 90}
+                    minTerm: {type: integer, minimum: 1, maximum: 365}
+                - type: object
+                  additionalProperties: false
+                  required: [action, seat, version, endExclusive, reason, target]
+                  properties:
+                    action: {const: transfer}
+                    version: {type: integer}
+                    seat: {type: string}
+                    endExclusive: {type: string, format: date}
+                    reason: {type: string, maxLength: 120}
+                    target: {type: string, description: New seat label in this branch}
+                - type: object
+                  additionalProperties: false
+                  required: [action, seat, version, endExclusive, reason, start, finish]
+                  properties:
+                    action: {const: freeze}
+                    version: {type: integer}
+                    seat: {type: string}
+                    endExclusive: {type: string, format: date}
+                    reason: {type: string, maxLength: 120}
+                    start: {type: string, format: date}
+                    finish: {type: string, format: date, description: Inclusive final frozen day}
+                - type: object
+                  additionalProperties: false
+                  required: [action, id]
+                  properties:
+                    action: {enum: [approve, decline, withdraw]}
+                    id: {type: string, format: uuid}
+      responses:
+        '201':
+          description: Recorded request, decision or policy version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  id: {type: string, format: uuid}
+                  state: {enum: [pending, approved, withdrawn, declined, saved]}
+                  version: {type: integer}
+        '400': {description: Invalid dates or fields}
+        '403': {description: Action unavailable to this user}
+        '404': {description: Fixed membership unavailable}
+        '409': {description: Conflicting allocation, attendance, policy, renewal or state}
   /me/branches/{branch}/students/{student}/memberships/{membership}/renewal-request:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -1645,7 +1764,10 @@ components:
         opens: {type: string}
         closes: {type: string}
         zone: {type: string, const: Asia/Kolkata}
-        status: {type: string, enum: [scheduled, active, expired]}
+        purchasedDays: {type: integer, minimum: 1, maximum: 365}
+        frozenFrom: {type: [string, 'null'], format: date}
+        frozenUntil: {type: [string, 'null'], format: date, description: First resumed service date}
+        status: {type: string, enum: [scheduled, active, frozen, expired]}
     Mobile:
       type: [string, 'null']
       pattern: '^[+]91[6-9][0-9]{9}$'
