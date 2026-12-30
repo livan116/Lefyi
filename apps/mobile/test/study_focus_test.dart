@@ -61,7 +61,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('streak · 1 days'), findsOneWidget);
+    expect(find.textContaining('streak · 1 day within'), findsOneWidget);
     expect(find.text('Days until exam · 4'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Math');
     await tester.pump();

@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -110,7 +112,8 @@ class _ReportPageState extends ConsumerState<ReportPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
+        width: 1120,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [

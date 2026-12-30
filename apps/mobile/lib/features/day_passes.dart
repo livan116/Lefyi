@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -317,7 +319,7 @@ class _DayPassState extends ConsumerState<DayPassPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [

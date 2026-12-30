@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -285,7 +287,7 @@ class _ImportState extends ConsumerState<StudentImportPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Import students')),
-    body: SafeArea(
+    body: PageBody(
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [

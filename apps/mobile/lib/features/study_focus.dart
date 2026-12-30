@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody, ink, mint, honey;
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -189,11 +191,28 @@ class _FocusState extends ConsumerState<StudyFocusPage>
     final focused = (data['elapsed'] as int) + (running ? extra : 0);
     final breaks = (data['breaks'] as int) + (!idle && !running ? extra : 0);
     return Card(
+      color: idle ? null : ink,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             if (idle) ...[
+              Row(
+                children: [
+                  Icon(
+                    Icons.timer_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'New study session',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
               TextField(
                 controller: subject,
                 enabled: !busy,
@@ -213,24 +232,45 @@ class _FocusState extends ConsumerState<StudyFocusPage>
                 child: const Text('Edit goal and exam'),
               ),
             ] else ...[
-              Text("${data['subject']} · ${running ? 'Studying' : 'On break'}"),
+              Text(
+                "${data['subject']} · ${running ? 'Studying' : 'On break'}",
+                style: Theme.of(context).textTheme.titleMedium!
+                    .copyWith(color: running ? mint : honey),
+              ),
+              const SizedBox(height: 10),
               FittedBox(
                 child: Text(
                   focusTime(focused),
-                  style: Theme.of(context).textTheme.displayMedium,
+                  style: Theme.of(context).textTheme.displayMedium!.copyWith(
+                    color: Colors.white,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-              Text('Breaks · ${focusTime(breaks)}'),
+              Text(
+                'Breaks · ${focusTime(breaks)}',
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 16),
               Wrap(
                 spacing: 10,
+                runSpacing: 8,
                 children: [
                   FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: mint,
+                      foregroundColor: ink,
+                    ),
                     onPressed: busy
                         ? null
                         : () => sync(running ? 'pause' : 'resume'),
                     child: Text(running ? 'Take a break' : 'Resume'),
                   ),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: mint),
+                    ),
                     onPressed: busy ? null : () => sync('stop'),
                     child: const Text('Finish session'),
                   ),
@@ -280,7 +320,16 @@ class _FocusState extends ConsumerState<StudyFocusPage>
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
-        LinearProgressIndicator(value: (total / goal).clamp(0.0, 1.0)),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: (total / goal).clamp(0.0, 1.0)),
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 420,
+          ),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, _) =>
+              LinearProgressIndicator(value: v, semanticsLabel: 'Daily goal'),
+        ),
+        const SizedBox(height: 8),
         if (exam != null)
           Text(
             exam < 0
@@ -294,10 +343,13 @@ class _FocusState extends ConsumerState<StudyFocusPage>
           'Last 28 days · IST',
           style: Theme.of(context).textTheme.titleMedium,
         ),
-        Text('Current goal streak · $streak days within this period'),
+        Text(
+          "Current goal streak · $streak ${streak == 1 ? 'day' : 'days'} within this period",
+        ),
         const Text(
           'Oldest first. A check marks days meeting your current goal.',
         ),
+        const SizedBox(height: 14),
         GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -316,14 +368,14 @@ class _FocusState extends ConsumerState<StudyFocusPage>
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(8),
                         color: n >= goal
-                            ? colors.primaryContainer
+                            ? colors.primary
                             : n > 0
                             ? colors.secondaryContainer
                             : colors.surfaceContainerHighest,
                       ),
                       child: Center(
                         child: n >= goal
-                            ? const Icon(Icons.check)
+                            ? Icon(Icons.check, color: colors.onPrimary)
                             : FittedBox(
                                 child: Text(n == 0 ? '–' : '${n ~/ 60}m'),
                               ),
@@ -368,7 +420,7 @@ class _FocusState extends ConsumerState<StudyFocusPage>
         ),
       ],
     ),
-    body: SafeArea(
+    body: PageBody(
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -376,9 +428,23 @@ class _FocusState extends ConsumerState<StudyFocusPage>
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                'Private to you at ${widget.branch.name}. Attendance is separate. Timers continue until paused or finished. Totals refresh each minute.',
+              Row(
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Private to you · ${widget.branch.name}',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 6),
               if (busy) const LinearProgressIndicator(),
               if (error != null)
                 Text(
@@ -387,6 +453,10 @@ class _FocusState extends ConsumerState<StudyFocusPage>
                 ),
               if (report != null) ...[
                 timer(report!),
+                Text(
+                  'Timers keep running until paused or finished. Totals update each minute. Study time is separate from attendance.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 const SizedBox(height: 16),
                 history(report!),
               ],

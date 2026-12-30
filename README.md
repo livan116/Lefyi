@@ -4,6 +4,8 @@ Local foundation for the [implementation brief](Lefyi-Codex-Implementation-Brief
 
 ## Run the local Flutter web demo
 
+Preview the [role chooser](docs/screenshots/role-selection.png), [branch dashboard](docs/screenshots/branch-home.png) and [responsive dark theme](docs/screenshots/dark-preview.jpg). Screenshots use synthetic demo records. The app follows the device theme. Use the navigation bar on phones or the sidebar on larger screens. **More** opens branch tools, and **Home** returns to the top of the dashboard.
+
 Start the local demo API on port 3100 using the backend instructions below. Run these commands from the repository root with Flutter on PATH.
 
 ```powershell
@@ -17,6 +19,8 @@ node infra/web-demo.mjs
 Open [the local workspace](http://127.0.0.1:3110/) and choose a demo role. The local server forwards API calls to the same database used by Android. Reloading the page clears the in-memory login. Use synthetic records and keep the server on loopback. Never publish a demo build.
 
 In another terminal, run `node --test infra/web-smoke.mjs` from the repository root to check assets, origin restrictions, demo role tokens and private report access.
+
+The app bundles Instrument Sans, Noto Sans and Noto Sans Devanagari under the SIL Open Font License. License texts live in [assets/fonts](apps/mobile/assets/fonts). The study hall illustration is drawn in Flutter and requires no network connection.
 
 ## Test private study sessions
 

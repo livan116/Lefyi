@@ -63,6 +63,8 @@ void main() {
       }
       final control = await visible(label);
       await tester.ensureVisible(control);
+      await tester.pump();
+      expect(control.hitTestable(), findsOneWidget, reason: label);
       await tester.tap(control);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -123,7 +125,7 @@ void main() {
     await tap('Test Annex');
     await visible('Reserved now');
     await visible('Hall collections');
-    await visible('Outstanding ·');
+    await visible('Outstanding');
     await tap('Staff invitations');
     // A previous interrupted loopback run may have left an invitation.
     for (var i = 0; i < 100; i++) {

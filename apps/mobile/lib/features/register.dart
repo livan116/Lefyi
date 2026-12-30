@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -242,7 +244,8 @@ class _RegisterState extends ConsumerState<RegisterPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
+        width: 1120,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [

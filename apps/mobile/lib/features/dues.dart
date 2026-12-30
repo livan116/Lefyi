@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -118,7 +120,7 @@ class _DuesState extends ConsumerState<DuesPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [

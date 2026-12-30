@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,7 +61,7 @@ class _FirstHallState extends ConsumerState<FirstHall> {
     canPop: !saving,
     child: Scaffold(
       appBar: AppBar(title: const Text('Set up your hall')),
-      body: SafeArea(
+      body: PageBody(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 540),

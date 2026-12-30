@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody, PersonHeader;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -201,7 +203,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -209,8 +211,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text(widget.student.name, style: text.headlineSmall),
-                Text('${widget.branch.name} · ${widget.student.code}'),
+                PersonHeader(
+                  widget.student.name,
+                  '${widget.branch.name} · ${widget.student.code}',
+                ),
                 const SizedBox(height: 24),
                 if (busy)
                   const LinearProgressIndicator(

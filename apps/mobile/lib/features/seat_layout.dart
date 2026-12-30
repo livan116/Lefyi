@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -265,8 +267,21 @@ class _LayoutState extends ConsumerState<SeatLayoutPage> {
                                 onAcceptWithDetails: (details) =>
                                     edit(details.data, row: y, column: x),
                                 builder: (_, candidates, _) => ExcludeSemantics(
-                                  child: DecoratedBox(
+                                  child: AnimatedContainer(
+                                    duration: Duration(
+                                      milliseconds:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? 0
+                                          : 160,
+                                    ),
                                     decoration: BoxDecoration(
+                                      border: Border.all(
+                                        color: candidates.isEmpty
+                                            ? colors.outlineVariant
+                                            : colors.primary,
+                                      ),
                                       color: candidates.isEmpty
                                           ? colors.surfaceContainerLow
                                           : colors.primaryContainer,
@@ -359,11 +374,17 @@ class _LayoutState extends ConsumerState<SeatLayoutPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
+        width: 1120,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text("${widget.span['start']} – ${widget.span['end']} IST"),
+            Text(
+              "${widget.span['start']} – ${widget.span['end']} IST"
+                  .replaceAllMapped(RegExp('T(?=[0-9])'), (_) => ' '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 6),
             if (busy) const LinearProgressIndicator(),
             if (error != null)
               Text(
@@ -378,8 +399,12 @@ class _LayoutState extends ConsumerState<SeatLayoutPage> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               if (owner)
-                const Text(
-                  'Tap a seat to set its floor, room and position. Or long press and drag it to an empty cell.',
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    'Tap a seat to edit it or hold and drag it to an empty cell.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                 ),
               if (rooms.isNotEmpty)
                 DropdownButtonFormField<String>(
@@ -404,7 +429,19 @@ class _LayoutState extends ConsumerState<SeatLayoutPage> {
               Text(
                 '${placed.where((s) => s.available).length} available of ${placed.length} placed in this room',
               ),
-              grid(placed),
+              const SizedBox(height: 10),
+              AnimatedSwitcher(
+                duration: Duration(
+                  milliseconds: MediaQuery.disableAnimationsOf(context)
+                      ? 0
+                      : 200,
+                ),
+                child: Align(
+                  key: ValueKey(selected),
+                  alignment: Alignment.centerLeft,
+                  child: grid(placed),
+                ),
+              ),
               if (unplaced.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(

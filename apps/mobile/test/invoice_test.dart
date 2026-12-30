@@ -516,6 +516,17 @@ void main() {
       expect(api.entries.first, api.entries.last);
       expect(api.entries.first.amount, 9905);
       expect(find.text('₹400'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Save PDF'),
+        140,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Save PDF'), findsOneWidget);
       expect(find.text('Save text'), findsOneWidget);
     },

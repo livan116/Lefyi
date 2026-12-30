@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +62,7 @@ class _InboxState extends ConsumerState<ChangeInbox> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -450,7 +452,7 @@ class _ChangesState extends ConsumerState<MembershipChangesPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

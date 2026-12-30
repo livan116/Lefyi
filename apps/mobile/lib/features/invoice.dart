@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -490,7 +492,7 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -535,14 +537,39 @@ class _InvoiceState extends ConsumerState<InvoicePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        bill.due == 0 ? 'Paid in full' : 'Outstanding balance',
-                        style: theme.textTheme.labelLarge,
+                      Row(
+                        children: [
+                          Icon(
+                            bill.due == 0
+                                ? Icons.check_circle_outline
+                                : Icons.receipt_long_outlined,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              bill.due == 0
+                                  ? 'Paid in full'
+                                  : 'Outstanding balance',
+                              style: theme.textTheme.labelLarge,
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 12),
                       Text(
                         hallPrice(bill.due),
-                        style: theme.textTheme.headlineMedium,
+                        style: theme.textTheme.headlineLarge!.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
+                      const SizedBox(height: 10),
+                      if (bill.total > 0)
+                        LinearProgressIndicator(
+                          value: (bill.paid / bill.total).clamp(0.0, 1.0),
+                          semanticsLabel: 'Share paid',
+                        ),
+                      const SizedBox(height: 10),
                       Text(
                         'Total ${hallPrice(bill.total)} · Received ${hallPrice(bill.paid)}',
                       ),

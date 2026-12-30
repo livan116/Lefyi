@@ -12,3 +12,4 @@ coverage/
 *.pem
 *.key
 apps/api/generated/
+.taste-skill/

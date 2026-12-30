@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -89,7 +91,7 @@ class _RenewalsState extends ConsumerState<RenewalsPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: ListView(
           controller: scroll,
           padding: const EdgeInsets.all(20),

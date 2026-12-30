@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -111,7 +113,7 @@ class _ScanState extends State<ScanCode> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Scan check-in QR')),
-    body: SafeArea(
+    body: PageBody(
       child: Column(
         children: [
           const Padding(

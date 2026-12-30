@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -90,7 +92,7 @@ class _BranchSetupState extends ConsumerState<BranchSetup> {
       canPop: !busy,
       child: Scaffold(
         appBar: AppBar(title: const Text('Add branch')),
-        body: SafeArea(
+        body: PageBody(
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(

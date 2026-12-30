@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -113,7 +115,7 @@ class _StaffState extends ConsumerState<StaffPage> {
             ),
           ],
         ),
-        body: SafeArea(
+        body: PageBody(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),

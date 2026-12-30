@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -405,7 +407,8 @@ class _Pipeline extends ConsumerState<AdmissionsPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
+        width: 1120,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(

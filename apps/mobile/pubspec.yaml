@@ -25,3 +25,17 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+    - assets/fonts/NotoSans-OFL.txt
+    - assets/fonts/Devanagari-OFL.txt
+  fonts:
+    - family: Instrument Sans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf
+    - family: Noto Sans
+      fonts:
+        - asset: assets/fonts/NotoSans_400Regular.ttf
+    - family: Noto Sans Devanagari
+      fonts:
+        - asset: assets/fonts/NotoSansDevanagari_400Regular.ttf

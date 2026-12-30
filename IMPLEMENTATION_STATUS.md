@@ -13,6 +13,10 @@ The [brief](Lefyi-Codex-Implementation-Brief.md) governs all requirements includ
 
 ## Evidence required
 
+- [x] The Flutter redesign applies shared typography, color, controls, motion and responsive bounds across 26 page bodies. The home screen adapts to branch permissions, with a student membership summary, a capacity indicator and an owner collections breakdown. Tested 71 Flutter cases, including enlarged text, dark navigation, contrast and reduced motion. Static analysis, live role walkthrough, signed debug APK build and web build passed locally.
+- [x] The sign-in screen rendered in Chrome at 320, 390, 768, 1024 and 1440 pixels after explicitly setting the mobile viewport. The visual checker did not recognize the Flutter canvas controls. Its report measured 23 MB for the local debug web app. See [responsive previews](docs/screenshots/dark-preview.jpg).
+- [ ] The desktop and phone previews cover selected workflows. Remaining checks include physical Android and iOS behavior, assistive technologies and end-to-end interactions in an actual browser.
+
 - [x] [Day-pass and roster CI](https://github.com/livan116/Lefyi/actions/runs/52561321001) passed. Migration 045 adds [floor and room layouts](README.md#test-a-seat-layout), attributes, versioned owner edits, drag and drop, alternate form entry and read-only staff maps. The selected interval drives branch and room availability. Local verification passed across 42 backend tests, 67 Flutter tests, analysis and the role walkthrough. Physical drag gestures remain unverified.
 
 Track §11 targets with device, dataset and load. Cold/warm Android ≤3 s, lists p95 ≤300 ms, critical transactions p95 ≤800 ms. Run synthetic 50 × 2 × 200 data, 50 users then 500. No performance or availability claims before measurement.

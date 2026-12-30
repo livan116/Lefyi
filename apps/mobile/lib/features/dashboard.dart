@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/design.dart';
 import 'workspace.dart';
 import 'admissions.dart';
 import 'report_page.dart';
@@ -98,49 +99,8 @@ class Dashboard extends ConsumerWidget {
             ),
           ],
         ),
-        LayoutBuilder(
-          builder: (context, box) {
-            final two =
-                box.maxWidth >=
-                MediaQuery.textScalerOf(context).scale(128) * 2 + 12;
-            final width = two ? (box.maxWidth - 12) / 2 : box.maxWidth;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final (label, total) in metrics)
-                  Container(
-                    width: width,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: colors.outlineVariant),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          total,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
+
+        _Capacity(summary, metrics),
         const SizedBox(height: 8),
         if (branch.role == 'owner' &&
             summary.cashToday != null &&
@@ -151,27 +111,76 @@ class Dashboard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Hall collections', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  if (summary.returnedToday != null) ...[
-                    Text(
-                      'Cash received today · ${hallPrice(summary.cashToday! + summary.returnedToday!)}',
-                    ),
-                    Text(
-                      'Cash returned today · ${hallPrice(summary.returnedToday!)}',
-                    ),
-                  ],
-                  Text('Net cash today · ${hallPrice(summary.cashToday!)}'),
-                  if (summary.manualToday != null)
-                    Text(
-                      'Net manual UPI today · ${hallPrice(summary.manualToday!)}',
-                    ),
-                  if (summary.simulatedToday != null)
-                    Text(
-                      'Net simulated online today · ${hallPrice(summary.simulatedToday!)}',
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Hall collections',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(),
+                  for (final (label, amount) in [
+                    if (summary.returnedToday != null) ...[
+                      (
+                        'Cash received today',
+                        summary.cashToday! + summary.returnedToday!,
+                      ),
+                      ('Cash returned today', summary.returnedToday!),
+                    ],
+                    ('Net cash today', summary.cashToday!),
+                    if (summary.manualToday != null)
+                      ('Net manual UPI today', summary.manualToday!),
+                    if (summary.simulatedToday != null)
+                      ('Net simulated online today', summary.simulatedToday!),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Wrap(
+                        spacing: 12,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            label,
+                            style: theme.textTheme.bodyMedium!.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            hallPrice(amount),
+                            style: theme.textTheme.titleSmall!.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   const Divider(),
-                  Text('Outstanding · ${hallPrice(summary.outstanding!)}'),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('Outstanding', style: theme.textTheme.titleMedium),
+                      Text(
+                        hallPrice(summary.outstanding!),
+                        style: theme.textTheme.headlineSmall!.copyWith(
+                          color: summary.outstanding! > 0
+                              ? colors.error
+                              : colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
                   Text(
                     'Includes scheduled memberships',
                     style: theme.textTheme.bodySmall,
@@ -259,6 +268,133 @@ class Dashboard extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _Capacity extends StatelessWidget {
+  const _Capacity(this.summary, this.metrics);
+  final BranchSummary summary;
+  final List<(String, String)> metrics;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final share = summary.seats == 0
+        ? 0.0
+        : (summary.reserved / summary.seats).clamp(0.0, 1.0);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Reveal(
+      child: Card(
+        color: ink,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final narrow =
+                  box.maxWidth < MediaQuery.textScalerOf(context).scale(236);
+              final count = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.event_seat_outlined,
+                        color: mint,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          metrics.first.$1,
+                          style: t.labelLarge!.copyWith(color: mint),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    metrics.first.$2,
+                    style: t.headlineLarge!.copyWith(color: Colors.white),
+                  ),
+                ],
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: count),
+                      if (!narrow)
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: reduced ? share : 0, end: share),
+                          duration: Duration(milliseconds: reduced ? 0 : 680),
+                          curve: Curves.easeOutCubic,
+                          builder: (_, v, _) => SizedBox.square(
+                            dimension: 76,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Positioned.fill(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 7,
+                                    strokeCap: StrokeCap.round,
+                                    value: v,
+                                    backgroundColor: const Color(0xff325050),
+                                    color: honey,
+                                    semanticsLabel: 'Reserved seats',
+                                  ),
+                                ),
+                                Text(
+                                  summary.seats == 0
+                                      ? '–'
+                                      : '${(share * 100).round()}%',
+                                  style: t.titleMedium!.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const Divider(color: Color(0xff365354), height: 32),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 12,
+                    children: [
+                      for (final (label, total) in metrics.skip(1))
+                        SizedBox(
+                          width: narrow
+                              ? box.maxWidth
+                              : (box.maxWidth - 16) / 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                total,
+                                style: t.headlineSmall!.copyWith(
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                label,
+                                style: t.bodySmall!.copyWith(
+                                  color: const Color(0xffc7dfd9),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }

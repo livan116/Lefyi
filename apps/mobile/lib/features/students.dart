@@ -1,3 +1,5 @@
+import '../app/design.dart' show PageBody, PersonMark;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -156,7 +158,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: PageBody(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -247,6 +249,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         ListTile(
+                          leading: PersonMark(s.name),
                           title: Text(s.name),
                           subtitle: Text(
                             [
@@ -263,6 +266,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                                   semanticLabel: 'Manage student',
                                 ),
                         ),
+                        const Divider(height: 1),
                         Wrap(
                           alignment: WrapAlignment.spaceEvenly,
                           children: [
